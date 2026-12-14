@@ -40,6 +40,9 @@ def clean_extracted_text():
         # Join words split between lines with a soft hyphen
         text = text.replace("­\n", "")
 
+        # Join words split between lines with a hyphen
+        text = text.replace("-\n", "-")
+
         # Save cleaned text
         output_path = CLEANED_DATA_DIR / f"{text_path.stem}.txt"
         output_path.write_text(text, encoding="utf-8")

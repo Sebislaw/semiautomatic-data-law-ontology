@@ -1,0 +1,31 @@
+# [GDPR], [AI_Act] - file name in data/raw without extension
+# recitals, articles, signatures, annexes - line that starts this part of the act
+# recital, chapter, section, article, annex, paragraph, point - line that starts this unit,
+#     the part in ( ) is the unit's number
+# chapter, section, article and annex lines are followed by a one-line title
+
+[GDPR]
+recitals   = '^Whereas:$'
+articles   = '^HAVE ADOPTED THIS REGULATION'
+signatures = '^Done at '
+annexes    = '^ANNEX [IVXLC]+$'
+recital    = '^\((\d+)\) '
+chapter    = '^CHAPTER ([IVXLC]+)$'
+section    = '^Section (\d+)$'
+article    = '^Article (\d+)$'
+annex      = '^ANNEX ([IVXLC]+)$'
+paragraph  = '^(\d+)\. '
+point      = '^\(([a-z]+|\d+)\) '
+
+[AI_Act]
+recitals   = '^Whereas:$'
+articles   = '^HAVE ADOPTED THIS REGULATION'
+signatures = '^Done at '
+annexes    = '^ANNEX [IVXLC]+$'
+recital    = '^\((\d+)\) '
+chapter    = '^CHAPTER ([IVXLC]+)$'
+section    = '^SECTION (\d+)$'
+article    = '^Article (\d+)$'
+annex      = '^ANNEX ([IVXLC]+)$'
+paragraph  = '^(\d+)\. '
+point      = '^\(([a-z]+|\d+)\) '
