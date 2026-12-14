@@ -1,0 +1,13 @@
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Data paths
+RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw"
+EXTRACTED_DATA_DIR = PROJECT_ROOT / "data" / "extracted"
+CLEANED_DATA_DIR = PROJECT_ROOT / "data" / "cleaned"
+STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
+
+# Config paths
+CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
+STRUCTURE_RULES_PATH = PROJECT_ROOT / "configs" / "structure.toml"

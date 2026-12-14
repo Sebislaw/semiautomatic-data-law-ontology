@@ -169,3 +169,11 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+data/extracted/*
+!data/extracted/.gitkeep
+data/cleaned/*
+!data/cleaned/.gitkeep
+data/structured/*
+!data/structured/.gitkeep
+tmp/*
