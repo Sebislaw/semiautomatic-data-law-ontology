@@ -1,0 +1,24 @@
+# [section]     - file name in data/raw without extension, e.g. [GDPR] for GDPR.pdf
+# cut_page_from - removes the matching line and every line below it to the end of the page
+# remove_lines  - removes only the matching line
+
+[GDPR]
+cut_page_from = [
+    # e.g. "4.5.2016 L 119/1 Official Journal of the European Union EN"
+    '^\d{1,2}\.\d{1,2}\.\d{4} L \d+/\d+ Official Journal of the European Union EN\s*$',
+]
+remove_lines = [
+    # Official Journal headings on the first page
+    '^I\s*$',
+    '^\(Legislative acts\)\s*$',
+    '^REGULATIONS\s*$',
+]
+
+[AI_Act]
+cut_page_from = [
+    # e.g. "EN OJ L, 12.7.2024" or "OJ L, 12.7.2024 EN"
+    '^(EN )?OJ L, \d{1,2}\.\d{1,2}\.\d{4}( EN)?\s*$',
+    # first page, e.g. "Official Journal"
+    '^Official Journal\s*$',
+]
+remove_lines = []

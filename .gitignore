@@ -170,5 +170,8 @@ cython_debug/
 # PyPI configuration file
 .pypirc
 
-data/parsed/*
-!data/parsed/.gitkeep
+data/extracted/*
+!data/extracted/.gitkeep
+data/cleaned/*
+!data/cleaned/.gitkeep
+tmp/*

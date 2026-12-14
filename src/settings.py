@@ -4,4 +4,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # Data paths
 RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw"
-PARSED_DATA_DIR = PROJECT_ROOT / "data" / "parsed"
+EXTRACTED_DATA_DIR = PROJECT_ROOT / "data" / "extracted"
+CLEANED_DATA_DIR = PROJECT_ROOT / "data" / "cleaned"
+
+# Config paths
+CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
