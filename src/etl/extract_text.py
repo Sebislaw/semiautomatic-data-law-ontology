@@ -1,4 +1,5 @@
 from pypdf import PdfReader
+
 from settings import RAW_DATA_DIR, EXTRACTED_DATA_DIR
 
 
