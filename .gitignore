@@ -176,4 +176,6 @@ data/cleaned/*
 !data/cleaned/.gitkeep
 data/structured/*
 !data/structured/.gitkeep
+data/nlp/*
+!data/nlp/.gitkeep
 tmp/*

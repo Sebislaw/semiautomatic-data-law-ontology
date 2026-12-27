@@ -7,7 +7,11 @@ RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw"
 EXTRACTED_DATA_DIR = PROJECT_ROOT / "data" / "extracted"
 CLEANED_DATA_DIR = PROJECT_ROOT / "data" / "cleaned"
 STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
+NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
 STRUCTURE_RULES_PATH = PROJECT_ROOT / "configs" / "structure.toml"
+
+# spaCy language model
+SPACY_MODEL = "en_core_web_sm"

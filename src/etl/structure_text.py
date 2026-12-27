@@ -23,6 +23,7 @@ TITLED_UNITS = ["chapter", "section", "article", "annex"]
 
 COLUMNS = [
     "act",
+    "unit_id",
     "part",
     "recital",
     "chapter",
@@ -132,5 +133,8 @@ def structure_cleaned_text():
         with open(output_path, "w", encoding="utf-8", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=COLUMNS, restval="")
             writer.writeheader()
-            writer.writerows({"act": act, **row} for row in rows)
+            writer.writerows(
+                {"act": act, "unit_id": unit_id, **row}
+                for unit_id, row in enumerate(rows)
+            )
         print(f"Structured {text_path}, saved as {output_path}")
