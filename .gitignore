@@ -178,4 +178,6 @@ data/structured/*
 !data/structured/.gitkeep
 data/nlp/*
 !data/nlp/.gitkeep
+data/enriched/*
+!data/enriched/.gitkeep
 tmp/*

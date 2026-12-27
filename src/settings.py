@@ -8,6 +8,7 @@ EXTRACTED_DATA_DIR = PROJECT_ROOT / "data" / "extracted"
 CLEANED_DATA_DIR = PROJECT_ROOT / "data" / "cleaned"
 STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
 NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
+ENRICHED_DATA_DIR = PROJECT_ROOT / "data" / "enriched"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
