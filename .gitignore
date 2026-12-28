@@ -180,4 +180,6 @@ data/nlp/*
 !data/nlp/.gitkeep
 data/enriched/*
 !data/enriched/.gitkeep
+data/graph/*
+!data/graph/.gitkeep
 tmp/*

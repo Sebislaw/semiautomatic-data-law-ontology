@@ -9,6 +9,7 @@ CLEANED_DATA_DIR = PROJECT_ROOT / "data" / "cleaned"
 STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
 NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
 ENRICHED_DATA_DIR = PROJECT_ROOT / "data" / "enriched"
+GRAPH_DATA_DIR = PROJECT_ROOT / "data" / "graph"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
@@ -16,3 +17,6 @@ STRUCTURE_RULES_PATH = PROJECT_ROOT / "configs" / "structure.toml"
 
 # spaCy language model
 SPACY_MODEL = "en_core_web_sm"
+
+# Base of the graph IRIs
+BASE_IRI = "http://example.org/data-law/"

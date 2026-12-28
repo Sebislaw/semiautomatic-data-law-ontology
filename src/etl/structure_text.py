@@ -1,4 +1,3 @@
-import csv
 import re
 import tomllib
 
@@ -7,6 +6,7 @@ from settings import (
     STRUCTURE_RULES_PATH,
     STRUCTURED_DATA_DIR,
 )
+from storage.csv_files import write_csv
 
 # Parts of an act in order of appearance and the units of each part,
 # from the largest to the smallest
@@ -126,15 +126,13 @@ def structure_cleaned_text():
         # Divide the act into units
         act = text_path.stem
         text = text_path.read_text(encoding="utf-8")
-        rows = structure_act(text, rules[act])
+        units = structure_act(text, rules[act])
 
         # Save every unit as a csv row
+        rows = [
+            {"act": act, "unit_id": unit_id, **unit}
+            for unit_id, unit in enumerate(units)
+        ]
         output_path = STRUCTURED_DATA_DIR / f"{act}.csv"
-        with open(output_path, "w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=COLUMNS, restval="")
-            writer.writeheader()
-            writer.writerows(
-                {"act": act, "unit_id": unit_id, **row}
-                for unit_id, row in enumerate(rows)
-            )
+        write_csv(output_path, rows, COLUMNS)
         print(f"Structured {text_path}, saved as {output_path}")

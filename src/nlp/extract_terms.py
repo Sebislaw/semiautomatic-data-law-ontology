@@ -1,8 +1,8 @@
-import csv
 import re
 from collections import Counter, defaultdict
 
 from settings import NLP_DATA_DIR, STRUCTURED_DATA_DIR
+from storage.csv_files import read_csv, write_csv
 
 # A term is a phrase of adjectives, nouns and proper nouns,
 TERM_POS = {"ADJ", "NOUN", "PROPN"}
@@ -74,11 +74,8 @@ def extract_terms():
     for units_path in sorted(STRUCTURED_DATA_DIR.glob("*.csv")):
 
         act = units_path.stem
-        with open(units_path, encoding="utf-8", newline="") as file:
-            units = list(csv.DictReader(file))
-        tokens_path = NLP_DATA_DIR / f"{act}_tokens.csv"
-        with open(tokens_path, encoding="utf-8", newline="") as file:
-            tokens = list(csv.DictReader(file))
+        units = read_csv(units_path)
+        tokens = read_csv(NLP_DATA_DIR / f"{act}_tokens.csv")
 
         # Phrases the act repeats are candidate terms, named by commonest form
         forms = count_forms(find_phrases(tokens))
@@ -106,8 +103,5 @@ def extract_terms():
         # Save every term as a csv row, the most frequent first
         rows = sorted(terms.values(), key=lambda row: -row["frequency"])
         output_path = NLP_DATA_DIR / f"{act}_terms.csv"
-        with open(output_path, "w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv(output_path, rows)
         print(f"Extracted terms of {act}, saved as {output_path}")

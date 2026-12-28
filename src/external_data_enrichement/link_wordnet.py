@@ -1,8 +1,7 @@
-import csv
-
 from nltk.corpus import wordnet
 
 from settings import ENRICHED_DATA_DIR, NLP_DATA_DIR
+from storage.csv_files import read_csv, write_csv
 
 
 def find_synset(term):
@@ -21,12 +20,12 @@ def find_synset(term):
 def link_term(term):
 
     word, synset = find_synset(term)
-    hypernyms = synset.hypernyms() if synset else []
+    hypernyms = sorted(synset.hypernyms()) if synset else []
     return {
         "wordnet_word": word,
         "wordnet_synset": synset.name() if synset else "",
         "wordnet_definition": synset.definition() if synset else "",
-        "wordnet_hypernym": hypernyms[0].name() if hypernyms else "",
+        "wordnet_hypernyms": " ".join(sense.name() for sense in hypernyms),
     }
 
 
@@ -35,14 +34,10 @@ def link_terms_to_wordnet():
     for terms_path in sorted(NLP_DATA_DIR.glob("*_terms.csv")):
 
         # Link every term to WordNet
-        with open(terms_path, encoding="utf-8", newline="") as file:
-            terms = list(csv.DictReader(file))
+        terms = read_csv(terms_path)
         rows = [{**term, **link_term(term["term"])} for term in terms]
 
         # Save every term with its WordNet columns as a csv row
         output_path = ENRICHED_DATA_DIR / terms_path.name
-        with open(output_path, "w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv(output_path, rows)
         print(f"Linked {terms_path} to WordNet, saved as {output_path}")
