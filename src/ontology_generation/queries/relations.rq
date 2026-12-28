@@ -1,0 +1,18 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# "data subject have right" means that every data subject has some right,
+# the source units of a relation stay in the candidate graph
+CONSTRUCT {
+    ?verb a owl:ObjectProperty .
+    ?subject rdfs:subClassOf [
+        a owl:Restriction ;
+        owl:onProperty ?verb ;
+        owl:someValuesFrom ?object
+    ] .
+}
+WHERE {
+    ?verb a rdf:Property .
+    ?subject ?verb ?object .
+}

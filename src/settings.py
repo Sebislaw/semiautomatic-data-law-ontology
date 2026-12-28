@@ -10,6 +10,7 @@ STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
 NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
 ENRICHED_DATA_DIR = PROJECT_ROOT / "data" / "enriched"
 GRAPH_DATA_DIR = PROJECT_ROOT / "data" / "graph"
+ONTOLOGY_DATA_DIR = PROJECT_ROOT / "data" / "ontology"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"

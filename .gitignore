@@ -182,4 +182,6 @@ data/enriched/*
 !data/enriched/.gitkeep
 data/graph/*
 !data/graph/.gitkeep
+data/ontology/*
+!data/ontology/.gitkeep
 tmp/*

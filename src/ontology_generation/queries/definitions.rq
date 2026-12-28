@@ -1,0 +1,16 @@
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+# A term is defined by a unit of an act, with the text of the definition
+# unless the term is defined in brackets
+CONSTRUCT {
+    ?term rdfs:isDefinedBy ?unit ;
+        skos:definition ?text .
+}
+WHERE {
+    ?term skos:definition ?definition .
+    ?definition dcterms:source ?unit .
+    OPTIONAL { ?definition rdf:value ?text }
+}

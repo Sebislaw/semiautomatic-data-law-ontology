@@ -1,0 +1,19 @@
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+# Every term and every WordNet sense is a class with its annotations,
+# except definitions from the acts, which are nodes, see definitions.rq
+CONSTRUCT {
+    ?concept a owl:Class ;
+        ?annotation ?value .
+    ?annotation a owl:AnnotationProperty .
+}
+WHERE {
+    ?concept a skos:Concept ;
+        ?annotation ?value .
+    VALUES ?annotation {
+        skos:prefLabel skos:altLabel skos:definition dcterms:source
+    }
+    FILTER (!isBlank(?value))
+}
