@@ -20,12 +20,12 @@ def find_synset(term):
 def link_term(term):
 
     word, synset = find_synset(term)
-    hypernyms = synset.hypernyms() if synset else []
+    hypernyms = sorted(synset.hypernyms()) if synset else []
     return {
         "wordnet_word": word,
         "wordnet_synset": synset.name() if synset else "",
         "wordnet_definition": synset.definition() if synset else "",
-        "wordnet_hypernym": hypernyms[0].name() if hypernyms else "",
+        "wordnet_hypernyms": " ".join(sense.name() for sense in hypernyms),
     }
 
 

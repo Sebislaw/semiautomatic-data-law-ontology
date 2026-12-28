@@ -160,8 +160,8 @@ def add_wordnet(graph, rows_of_term):
             sense = add_sense(graph, row["wordnet_synset"])
             text = Literal(row["wordnet_definition"], lang="en")
             graph.add((sense, SKOS.definition, text))
-            if row["wordnet_hypernym"]:
-                broader = add_sense(graph, row["wordnet_hypernym"])
+            for hypernym in row["wordnet_hypernyms"].split():
+                broader = add_sense(graph, hypernym)
                 graph.add((sense, SKOS.broader, broader))
 
             # The sense of the whole term is close to it,
@@ -181,9 +181,10 @@ def find_unit_relations(tokens, terms):
             term_at[phrase[-1]["token"]] = term
 
     # A verb whose subject and direct object are terms
+    negated = {token["head"] for token in tokens if token["dep"] == "neg"}
     relations = []
     for verb in tokens:
-        if verb["pos"] != "VERB":
+        if verb["pos"] != "VERB" or verb["token"] in negated:
             continue
         terms_of = defaultdict(list)
         for token in tokens:
