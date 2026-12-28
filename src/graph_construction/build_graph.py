@@ -26,7 +26,9 @@ TERM = Namespace(BASE_IRI + "term/")
 UNIT = Namespace(BASE_IRI + "unit/")
 PROVISION = Namespace(BASE_IRI + "provision/")
 ACT = Namespace(BASE_IRI + "act/")
+WORDNET = Namespace(BASE_IRI + "wordnet/")
 TERMS_SCHEME = URIRef(BASE_IRI + "terms")
+WORDNET_SCHEME = URIRef(BASE_IRI + "wordnet")
 
 
 def normalize_term(term):
@@ -132,6 +134,40 @@ def add_definitions(graph, rows_of_term):
                     graph.add((definition, RDF.value, text))
 
 
+def add_sense(graph, synset):
+
+    # A WordNet sense
+    sense = WORDNET[quote(synset)]
+    word = synset.rsplit(".", 2)[0].replace("_", " ")
+    graph.add((sense, RDF.type, SKOS.Concept))
+    graph.add((sense, SKOS.inScheme, WORDNET_SCHEME))
+    graph.add((sense, SKOS.prefLabel, Literal(word, lang="en")))
+    return sense
+
+
+def add_wordnet(graph, rows_of_term):
+
+    graph.add((WORDNET_SCHEME, RDF.type, SKOS.ConceptScheme))
+    for term, rows in rows_of_term.items():
+        for row in rows:
+            if not row["wordnet_synset"]:
+                continue
+
+            # The sense with its WordNet description and broader sense
+            sense = add_sense(graph, row["wordnet_synset"])
+            text = Literal(row["wordnet_definition"], lang="en")
+            graph.add((sense, SKOS.definition, text))
+            if row["wordnet_hypernym"]:
+                broader = add_sense(graph, row["wordnet_hypernym"])
+                graph.add((sense, SKOS.broader, broader))
+
+            # The sense of the whole term is close to it,
+            # the sense of its last word is broader
+            whole_term = row["wordnet_word"] == row["term"].replace(" ", "_")
+            match = SKOS.closeMatch if whole_term else SKOS.broadMatch
+            graph.add((term_iri(term), match, sense))
+
+
 def build_candidate_graph():
 
     graph = Graph()
@@ -139,11 +175,13 @@ def build_candidate_graph():
     graph.bind("unit", UNIT)
     graph.bind("provision", PROVISION)
     graph.bind("act", ACT)
+    graph.bind("wordnet", WORDNET)
 
     rows_of_term = read_terms()
     add_concepts(graph, rows_of_term)
     add_units(graph)
     add_definitions(graph, rows_of_term)
+    add_wordnet(graph, rows_of_term)
 
     # Save the graph in Turtle
     output_path = GRAPH_DATA_DIR / "candidates.ttl"
