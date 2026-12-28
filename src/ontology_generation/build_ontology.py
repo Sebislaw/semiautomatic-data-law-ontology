@@ -29,6 +29,18 @@ def build_ontology():
 
     # The HermiT reasoner checks that the ontology has no contradictions,
     # otherwise ROBOT stops the pipeline with an error
-    reasoner = ["java", "-jar", ROBOT_PATH, "reason", "--reasoner", "HermiT"]
-    subprocess.run([*reasoner, "--input", output_path], check=True)
-    print(f"Checked {output_path} with the HermiT reasoner")
+    inferred_path = ONTOLOGY_DATA_DIR / "ontology_inferred.ttl"
+    reasoning = [
+        "java",
+        "-jar",
+        ROBOT_PATH,
+        "reason",
+        "--reasoner=HermiT",
+        "--include-indirect=true",
+        "--remove-redundant-subclass-axioms=false",
+        "--exclude-owl-thing=true",
+        f"--input={output_path}",
+        f"--output={inferred_path}",
+    ]
+    subprocess.run(reasoning, check=True)
+    print(f"Reasoned with HermiT, saved as {inferred_path}")
