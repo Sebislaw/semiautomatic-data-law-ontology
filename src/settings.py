@@ -10,11 +10,13 @@ STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
 NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
 ENRICHED_DATA_DIR = PROJECT_ROOT / "data" / "enriched"
 GRAPH_DATA_DIR = PROJECT_ROOT / "data" / "graph"
+CORRECTED_DATA_DIR = PROJECT_ROOT / "data" / "corrected"
 ONTOLOGY_DATA_DIR = PROJECT_ROOT / "data" / "ontology"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
 STRUCTURE_RULES_PATH = PROJECT_ROOT / "configs" / "structure.toml"
+CORRECTION_RULES_PATH = PROJECT_ROOT / "configs" / "correction.csv"
 
 # spaCy language model
 SPACY_MODEL = "en_core_web_sm"
