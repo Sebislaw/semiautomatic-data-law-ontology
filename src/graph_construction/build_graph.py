@@ -2,7 +2,7 @@ from collections import Counter, defaultdict
 from itertools import groupby
 from urllib.parse import quote
 
-from nltk.corpus import wordnet
+from nltk.stem import WordNetLemmatizer
 from rdflib import (
     DCTERMS,
     RDF,
@@ -40,7 +40,7 @@ def normalize_term(term):
     # Letter case and plural of the last word do not change a term,
     # e.g. "AI systems" is "ai system"
     words = term.lower().split()
-    words[-1] = wordnet.morphy(words[-1], wordnet.NOUN) or words[-1]
+    words[-1] = WordNetLemmatizer().lemmatize(words[-1])
     return " ".join(words)
 
 
