@@ -1,4 +1,3 @@
-import csv
 from collections import Counter, defaultdict
 from itertools import groupby
 from urllib.parse import quote
@@ -24,6 +23,7 @@ from settings import (
     NLP_DATA_DIR,
     STRUCTURED_DATA_DIR,
 )
+from storage.csv_files import read_csv
 
 TERM = Namespace(BASE_IRI + "term/")
 UNIT = Namespace(BASE_IRI + "unit/")
@@ -50,16 +50,6 @@ def iri(namespace, name):
     return namespace[quote(name.replace(" ", "_"))]
 
 
-def term_iri(term):
-
-    return iri(TERM, term)
-
-
-def act_iri(act):
-
-    return iri(ACT, act)
-
-
 def unit_iri(act, unit_id):
 
     return UNIT[f"{act}_{unit_id}"]
@@ -70,9 +60,8 @@ def read_terms():
     # Rows of both acts grouped by their term
     rows_of_term = defaultdict(list)
     for terms_path in sorted(ENRICHED_DATA_DIR.glob("*_terms.csv")):
-        with open(terms_path, encoding="utf-8", newline="") as file:
-            for row in csv.DictReader(file):
-                rows_of_term[normalize_term(row["term"])].append(row)
+        for row in read_csv(terms_path):
+            rows_of_term[normalize_term(row["term"])].append(row)
     return rows_of_term
 
 
@@ -80,7 +69,7 @@ def add_concepts(graph, rows_of_term):
 
     graph.add((TERMS_SCHEME, RDF.type, SKOS.ConceptScheme))
     for term, rows in rows_of_term.items():
-        concept = term_iri(term)
+        concept = iri(TERM, term)
         graph.add((concept, RDF.type, SKOS.Concept))
         graph.add((concept, SKOS.inScheme, TERMS_SCHEME))
 
@@ -95,7 +84,7 @@ def add_concepts(graph, rows_of_term):
 
         # Acts in which the term occurs
         for act in {row["act"] for row in rows}:
-            graph.add((concept, DCTERMS.source, act_iri(act)))
+            graph.add((concept, DCTERMS.source, iri(ACT, act)))
 
 
 def add_provision(graph, act, kind, number):
@@ -104,7 +93,7 @@ def add_provision(graph, act, kind, number):
     provision = iri(PROVISION, f"{act}_{kind}_{number}")
     label = f"{act}, {kind} {number}"
     graph.add((provision, RDFS.label, Literal(label)))
-    graph.add((provision, DCTERMS.isPartOf, act_iri(act)))
+    graph.add((provision, DCTERMS.isPartOf, iri(ACT, act)))
     return provision
 
 
@@ -112,16 +101,14 @@ def add_units(graph):
 
     for units_path in sorted(STRUCTURED_DATA_DIR.glob("*.csv")):
         act = units_path.stem
-        with open(units_path, encoding="utf-8", newline="") as file:
-            units = list(csv.DictReader(file))
-
-        for unit in units:
+        for unit in read_csv(units_path):
 
             # Label from the position in the act: GDPR, article 4, point 21
             node = unit_iri(act, unit["unit_id"])
             names = ["recital", "article", "annex", "paragraph", "point"]
-            position = [f"{name} {unit[name]}" for name in names if unit[name]]
-            label = ", ".join([act, *(position or [unit["part"]])])
+            numbers = [f"{name} {unit[name]}" for name in names if unit[name]]
+            position = numbers or [unit["part"]]
+            label = ", ".join([act, *position])
             graph.add((node, RDFS.label, Literal(label)))
 
             # References point to articles and annexes, so they contain their
@@ -131,7 +118,7 @@ def add_units(graph):
                 provision = add_provision(graph, act, kind, unit[kind])
                 graph.add((node, DCTERMS.isPartOf, provision))
             else:
-                graph.add((node, DCTERMS.isPartOf, act_iri(act)))
+                graph.add((node, DCTERMS.isPartOf, iri(ACT, act)))
 
 
 def add_definitions(graph, rows_of_term):
@@ -143,7 +130,7 @@ def add_definitions(graph, rows_of_term):
             if row["definition_unit_id"]:
                 definition = BNode()
                 source = unit_iri(row["act"], row["definition_unit_id"])
-                graph.add((term_iri(term), SKOS.definition, definition))
+                graph.add((iri(TERM, term), SKOS.definition, definition))
                 graph.add((definition, DCTERMS.source, source))
                 if row["definition"]:
                     text = Literal(row["definition"], lang="en")
@@ -181,7 +168,7 @@ def add_wordnet(graph, rows_of_term):
             # the sense of its last word is broader
             whole_term = row["wordnet_word"] == row["term"].replace(" ", "_")
             match = SKOS.closeMatch if whole_term else SKOS.broadMatch
-            graph.add((term_iri(term), match, sense))
+            graph.add((iri(TERM, term), match, sense))
 
 
 def find_unit_relations(tokens, terms):
@@ -214,8 +201,7 @@ def add_relations(graph, rows_of_term):
     sources_of_relation = defaultdict(set)
     for tokens_path in sorted(NLP_DATA_DIR.glob("*_tokens.csv")):
         act = tokens_path.stem.removesuffix("_tokens")
-        with open(tokens_path, encoding="utf-8", newline="") as file:
-            tokens = list(csv.DictReader(file))
+        tokens = read_csv(tokens_path)
         units = groupby(tokens, key=lambda token: token["unit_id"])
         for unit_id, unit_tokens in units:
             relations = find_unit_relations(list(unit_tokens), rows_of_term)
@@ -224,9 +210,9 @@ def add_relations(graph, rows_of_term):
 
     for relation, sources in sources_of_relation.items():
         subject_term, verb, object_term = relation
-        subject_concept = term_iri(subject_term)
+        subject_concept = iri(TERM, subject_term)
         predicate = iri(RELATION, verb)
-        object_concept = term_iri(object_term)
+        object_concept = iri(TERM, object_term)
         graph.add((predicate, RDF.type, RDF.Property))
         graph.add((subject_concept, predicate, object_concept))
 
@@ -244,14 +230,11 @@ def add_references(graph):
 
     for references_path in sorted(NLP_DATA_DIR.glob("*_references.csv")):
         act = references_path.stem.removesuffix("_references")
-        with open(references_path, encoding="utf-8", newline="") as file:
-            references = list(csv.DictReader(file))
-
-        for reference in references:
+        for reference in read_csv(references_path):
 
             # A cited act is named by its citation, e.g. Directive 95/46/EC
             target_act = reference["target_act"]
-            graph.add((act_iri(target_act), RDFS.label, Literal(target_act)))
+            graph.add((iri(ACT, target_act), RDFS.label, Literal(target_act)))
 
             # A unit refers to an article, an annex or a whole act
             if reference["target_article"]:
@@ -261,7 +244,7 @@ def add_references(graph):
                 number = reference["target_annex"]
                 target = add_provision(graph, target_act, "annex", number)
             else:
-                target = act_iri(target_act)
+                target = iri(ACT, target_act)
             source = unit_iri(act, reference["unit_id"])
             graph.add((source, DCTERMS.references, target))
 

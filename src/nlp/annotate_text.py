@@ -1,8 +1,7 @@
-import csv
-
 import spacy
 
 from settings import NLP_DATA_DIR, SPACY_MODEL, STRUCTURED_DATA_DIR
+from storage.csv_files import read_csv, write_csv
 
 
 def annotate_unit(unit, doc):
@@ -34,8 +33,7 @@ def annotate_structured_text():
     for units_path in sorted(STRUCTURED_DATA_DIR.glob("*.csv")):
 
         # Annotate tokens of every unit
-        with open(units_path, encoding="utf-8", newline="") as file:
-            units = list(csv.DictReader(file))
+        units = read_csv(units_path)
         docs = model.pipe(unit["text"] for unit in units)
         rows = []
         for unit, doc in zip(units, docs):
@@ -43,8 +41,5 @@ def annotate_structured_text():
 
         # Save every token as a csv row
         output_path = NLP_DATA_DIR / f"{units_path.stem}_tokens.csv"
-        with open(output_path, "w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv(output_path, rows)
         print(f"Annotated {units_path}, saved as {output_path}")

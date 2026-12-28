@@ -1,7 +1,7 @@
-import csv
 import re
 
 from settings import NLP_DATA_DIR, STRUCTURED_DATA_DIR
+from storage.csv_files import read_csv, write_csv
 
 # Number of an EU act, e.g. "2016/679"
 ACT_NUMBER = r"\d+/\d+"
@@ -48,8 +48,7 @@ def find_references():
 
     acts = {}
     for units_path in sorted(STRUCTURED_DATA_DIR.glob("*.csv")):
-        with open(units_path, encoding="utf-8", newline="") as file:
-            acts[units_path.stem] = list(csv.DictReader(file))
+        acts[units_path.stem] = read_csv(units_path)
 
     # Act names by numbers, taken from titles at the start of the preambles,
     act_names = {
@@ -66,8 +65,5 @@ def find_references():
 
         # Save every reference as a csv row
         output_path = NLP_DATA_DIR / f"{act}_references.csv"
-        with open(output_path, "w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
+        write_csv(output_path, rows)
         print(f"Found references in {act}, saved as {output_path}")
