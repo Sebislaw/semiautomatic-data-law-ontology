@@ -21,3 +21,6 @@ SPACY_MODEL = "en_core_web_sm"
 
 # Base of the graph IRIs
 BASE_IRI = "http://example.org/data-law/"
+
+# ROBOT ontology tool from https://robot.obolibrary.org, run with Java
+ROBOT_PATH = PROJECT_ROOT / "tools" / "robot.jar"

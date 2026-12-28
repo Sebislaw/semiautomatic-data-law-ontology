@@ -185,3 +185,5 @@ data/graph/*
 data/ontology/*
 !data/ontology/.gitkeep
 tmp/*
+tools/*
+!tools/.gitkeep

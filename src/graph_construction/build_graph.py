@@ -87,6 +87,19 @@ def add_concepts(graph, rows_of_term):
             graph.add((concept, DCTERMS.source, iri(ACT, act)))
 
 
+def add_hierarchy(graph, rows_of_term):
+
+    # A term is narrower than the longest term at the end of its name,
+    # e.g. "national competent authority" is a "competent authority"
+    for term in rows_of_term:
+        words = term.split()
+        for start in range(1, len(words)):
+            broader = " ".join(words[start:])
+            if broader in rows_of_term:
+                graph.add((iri(TERM, term), SKOS.broader, iri(TERM, broader)))
+                break
+
+
 def add_provision(graph, act, kind, number):
 
     # An article or an annex is a part of its act
@@ -262,6 +275,7 @@ def build_candidate_graph():
 
     rows_of_term = read_terms()
     add_concepts(graph, rows_of_term)
+    add_hierarchy(graph, rows_of_term)
     add_units(graph)
     add_definitions(graph, rows_of_term)
     add_wordnet(graph, rows_of_term)
