@@ -10,6 +10,7 @@ STRUCTURED_DATA_DIR = PROJECT_ROOT / "data" / "structured"
 NLP_DATA_DIR = PROJECT_ROOT / "data" / "nlp"
 ENRICHED_DATA_DIR = PROJECT_ROOT / "data" / "enriched"
 GRAPH_DATA_DIR = PROJECT_ROOT / "data" / "graph"
+ONTOLOGY_DATA_DIR = PROJECT_ROOT / "data" / "ontology"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
@@ -20,3 +21,6 @@ SPACY_MODEL = "en_core_web_sm"
 
 # Base of the graph IRIs
 BASE_IRI = "http://example.org/data-law/"
+
+# ROBOT ontology tool from https://robot.obolibrary.org, run with Java
+ROBOT_PATH = PROJECT_ROOT / "tools" / "robot.jar"

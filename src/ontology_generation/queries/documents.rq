@@ -1,0 +1,20 @@
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# Units, provisions and acts are individuals that are parts of each other
+# and refer to each other
+CONSTRUCT {
+    ?link a owl:ObjectProperty .
+    ?from a owl:NamedIndividual ;
+        rdfs:label ?fromLabel ;
+        ?link ?to .
+    ?to a owl:NamedIndividual ;
+        rdfs:label ?toLabel .
+}
+WHERE {
+    ?from ?link ?to .
+    VALUES ?link { dcterms:isPartOf dcterms:references }
+    OPTIONAL { ?from rdfs:label ?fromLabel }
+    OPTIONAL { ?to rdfs:label ?toLabel }
+}
