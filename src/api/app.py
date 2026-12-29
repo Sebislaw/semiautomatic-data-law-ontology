@@ -4,11 +4,20 @@ import sys
 from html import escape
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse
+from rdflib import BNode, Graph, URIRef
 
-from settings import PROJECT_ROOT, RAW_DATA_DIR
+from correction.correct_graph import read_values
+
+from settings import (
+    CORRECTION_RULES_PATH,
+    GRAPH_DATA_DIR,
+    PROJECT_ROOT,
+    RAW_DATA_DIR,
+)
 from storage.clear_pipeline_data import PIPELINE_FILES, clear_pipeline_data
+from storage.csv_files import read_csv, write_csv
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 TABS = {
@@ -17,16 +26,132 @@ TABS = {
     "sparql": "SPARQL",
     "validation": "Validation",
 }
+CORRECTION_COLUMNS = ["action", "subject", "predicate", "object"]
+
+
+def save_correction(action, values, graph):
+    rule = {"action": action}
+    rule.update(
+        {
+            column: (
+                values[column].n3(graph.namespace_manager)
+                if column in values
+                else ""
+            )
+            for column in CORRECTION_COLUMNS[1:]
+        }
+    )
+    rules = read_csv(CORRECTION_RULES_PATH)
+    if rule not in rules:
+        rules.append(rule)
+        write_csv(CORRECTION_RULES_PATH, rules, CORRECTION_COLUMNS)
+
+
+def correction_form(action, fields, button):
+    return (
+        '<form action="/correction" method="post">'
+        f'<input type="hidden" name="action" value="{action}">'
+        f'{fields}<button type="submit">{button}</button></form>'
+    )
+
+
+def render_correction(search):
+    search = search.strip()
+    content = ["<h1>Correction</h1>"]
+    if not (GRAPH_DATA_DIR / "candidates.ttl").is_file():
+        return "".join(content) + "<p>Candidate graph not found.</p>"
+
+    content.append(
+        "<h2>Candidate graph</h2>"
+        '<form action="/" method="get">'
+        '<input type="hidden" name="tab" value="correction">'
+        f'<label>Search <input name="search" value="{escape(search)}"></label>'
+        '<button type="submit">Search</button></form>'
+    )
+    if search:
+        graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
+        matches = []
+        for triple in graph:
+            if any(isinstance(value, BNode) for value in triple):
+                continue
+            values = tuple(
+                value.n3(graph.namespace_manager) for value in triple
+            )
+            text = " ".join(
+                f"{value} {serialized}"
+                for value, serialized in zip(triple, values)
+            )
+            if search.casefold() in text.casefold():
+                matches.append(values)
+        if matches:
+            content.append("<ul>")
+            for triple in sorted(matches):
+                fields = "".join(
+                    f'<input type="hidden" name="{column}" '
+                    f'value="{escape(value)}">'
+                    for column, value in zip(CORRECTION_COLUMNS[1:], triple)
+                )
+                fields = (
+                    f'<input type="hidden" name="search" '
+                    f'value="{escape(search)}">' + fields
+                )
+                content.append(
+                    f'<li>{" ".join(escape(value) for value in triple)}'
+                    f'{correction_form("remove", fields, "Remove triple")}'
+                    "</li>"
+                )
+            content.append("</ul>")
+        else:
+            content.append("<p>No matches.</p>")
+
+    content.extend(
+        [
+            "<h2>Add triple</h2>"
+            + correction_form(
+                "add",
+                '<label>Subject <input name="subject"></label>'
+                '<label>Predicate <input name="predicate"></label>'
+                '<label>Object <input name="object"></label>',
+                "Add triple",
+            ),
+            "<h2>Replace IRI everywhere</h2>"
+            + correction_form(
+                "rename",
+                '<label>Old IRI <input name="old_iri"></label>'
+                '<label>New IRI <input name="new_iri"></label>',
+                "Replace IRI",
+            ),
+        ]
+    )
+
+    rules = read_csv(CORRECTION_RULES_PATH)
+    if rules:
+        content.append(
+            "<h2>Corrections</h2><ul>"
+            + "".join(
+                f"<li>{escape(rule['action'])}: "
+                f"{escape(rule['subject'])} {escape(rule['predicate'])} "
+                f"{escape(rule['object'])}</li>"
+                for rule in rules
+            )
+            + "</ul>"
+        )
+        content.extend(
+            [
+                correction_form("apply", "", "Apply corrections"),
+                correction_form("clear", "", "Clear corrections"),
+            ]
+        )
+    return "".join(content)
 
 
 def render_directory(directory):
     if not directory.is_dir():
         return ""
-    entries = sorted(
-        directory.iterdir(), key=lambda path: path.name.casefold()
-    )
     children = []
-    for path in entries:
+    for path in sorted(
+        directory.iterdir(), key=lambda item: item.name.casefold()
+    ):
         if path.name == ".gitkeep" or path.is_symlink():
             continue
         nested = render_directory(path) if path.is_dir() else ""
@@ -34,13 +159,15 @@ def render_directory(directory):
     return f"<ul>{''.join(children)}</ul>" if children else ""
 
 
-def render_page(tab="input", message="", output="", status_code=200):
+def render_page(
+    tab="input", message="", output="", status_code=200, search=""
+):
     navigation = ""
     for key, label in TABS.items():
         current = ' aria-current="page"' if key == tab else ""
         navigation += f'<a href="/?tab={key}"{current}>{label}</a> '
     if tab == "input":
-        pipeline_tree = (
+        tree = (
             "<ul><li>data<ul>"
             + "".join(
                 f"<li>{escape(directory.name)}"
@@ -50,8 +177,7 @@ def render_page(tab="input", message="", output="", status_code=200):
             + "</ul></li></ul>"
         )
         content = (
-            "<h1>Input data</h1>"
-            f"{pipeline_tree}"
+            f"<h1>Input data</h1>{tree}"
             '<form action="/upload" method="post" '
             'enctype="multipart/form-data">'
             '<input type="file" name="files" multiple required hidden '
@@ -64,14 +190,14 @@ def render_page(tab="input", message="", output="", status_code=200):
             '<form action="/clear" method="post">'
             '<button type="submit">Clear</button></form>'
         )
+    elif tab == "correction":
+        content = render_correction(search)
     else:
         content = f"<h1>{TABS[tab]}</h1>"
-
     feedback = f"<p>{escape(message)}</p>" if message else ""
     details = f"<pre>{escape(output)}</pre>" if output else ""
     return HTMLResponse(
-        "<!DOCTYPE html>"
-        '<html lang="en">'
+        '<!DOCTYPE html><html lang="en">'
         '<head><meta charset="utf-8"><title>Data law ontology</title></head>'
         f"<body><nav>{navigation}</nav>{feedback}{details}{content}</body>"
         "</html>",
@@ -79,11 +205,30 @@ def render_page(tab="input", message="", output="", status_code=200):
     )
 
 
+def run_correction():
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / "run_correction_pipeline.py"),
+        ],
+        cwd=PROJECT_ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode:
+        return render_page(
+            "correction", "Correction failed.", result.stdout, status_code=500
+        )
+    return render_page("correction")
+
+
 @app.get("/", response_class=HTMLResponse)
-def show_page(tab="input"):
+def show_page(tab="input", search=""):
     if tab not in TABS:
         return render_page("input", "Page not found.", status_code=404)
-    return render_page(tab)
+    return render_page(tab, search=search)
 
 
 @app.post("/upload", response_class=HTMLResponse)
@@ -146,3 +291,69 @@ def run_pipeline():
 def clear_data():
     clear_pipeline_data()
     return render_page("input")
+
+
+@app.post("/correction", response_class=HTMLResponse)
+def correction_action(
+    action: str = Form(""),
+    subject: str = Form(""),
+    predicate: str = Form(""),
+    object: str = Form(""),
+    old_iri: str = Form(""),
+    new_iri: str = Form(""),
+    search: str = Form(""),
+):
+    if action in ("apply", "clear"):
+        if action == "clear":
+            write_csv(CORRECTION_RULES_PATH, [], CORRECTION_COLUMNS)
+        return run_correction()
+    if action not in ("add", "remove", "rename"):
+        return render_page(
+            "correction", "Invalid correction.", status_code=400
+        )
+    if action == "rename":
+        rule = {
+            "subject": old_iri.strip(),
+            "predicate": "",
+            "object": new_iri.strip(),
+        }
+    else:
+        rule = {
+            "subject": subject.strip(),
+            "predicate": predicate.strip(),
+            "object": object.strip(),
+        }
+    if (
+        not rule["subject"]
+        or not rule["object"]
+        or (action != "rename" and not rule["predicate"])
+    ):
+        return render_page(
+            "correction", "Complete the correction.", status_code=400
+        )
+    graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
+    try:
+        values = read_values(rule, graph)
+    except ValueError as error:
+        return render_page("correction", str(error), status_code=400)
+    if action != "rename" and not all(
+        isinstance(values[column], URIRef)
+        for column in ("subject", "predicate")
+    ):
+        return render_page(
+            "correction",
+            "Subject and predicate must be IRIs.",
+            status_code=400,
+        )
+    if action == "rename" and (
+        not all(
+            isinstance(values[column], URIRef)
+            for column in ("subject", "object")
+        )
+        or values["subject"] == values["object"]
+    ):
+        return render_page(
+            "correction", "Enter two different IRIs.", status_code=400
+        )
+    save_correction(action, values, graph)
+    return render_page("correction", search=search)
