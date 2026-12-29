@@ -188,6 +188,8 @@ data/ontology/*
 !data/ontology/.gitkeep
 data/answers/*
 !data/answers/.gitkeep
+data/validation/*
+!data/validation/.gitkeep
 tmp/*
 tools/*
 !tools/.gitkeep

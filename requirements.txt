@@ -4,3 +4,4 @@ pypdf
 spacy
 nltk
 rdflib
+matplotlib
