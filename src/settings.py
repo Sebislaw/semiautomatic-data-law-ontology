@@ -13,6 +13,7 @@ GRAPH_DATA_DIR = PROJECT_ROOT / "data" / "graph"
 CORRECTED_DATA_DIR = PROJECT_ROOT / "data" / "corrected"
 ONTOLOGY_DATA_DIR = PROJECT_ROOT / "data" / "ontology"
 ANSWERS_DATA_DIR = PROJECT_ROOT / "data" / "answers"
+VALIDATION_DATA_DIR = PROJECT_ROOT / "data" / "validation"
 
 # Config paths
 CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"

@@ -4,13 +4,14 @@ Two programs used by the pipeline. Java 21+ is needed.
 
 ## ROBOT
 
-Runs the HermiT reasoner on the ontology.
+Runs the HermiT reasoner on the ontology and measures it.
 
 1. Download `robot.jar` from
    https://github.com/ontodev/robot/releases/download/v1.9.11/robot.jar
 2. Save it as `tools/robot.jar`.
 
-`scripts/run_ontology_pipeline.py` runs it.
+`scripts/run_ontology_pipeline.py` and `scripts/run_validation_pipeline.py`
+run it.
 
 ## Fuseki
 
