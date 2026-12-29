@@ -1,10 +1,14 @@
 import json
-from urllib.parse import urlencode
+import subprocess
+import time
+from urllib.error import URLError
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from settings import (
     BASE_IRI,
     CORRECTED_DATA_DIR,
+    FUSEKI_DIR,
     FUSEKI_URL,
     GRAPH_DATA_DIR,
     ONTOLOGY_DATA_DIR,
@@ -49,3 +53,40 @@ def upload_graphs():
         name = f"{BASE_IRI}{path.parent.name}/{path.stem}"
         upload_graph(path, name)
         print(f"Uploaded {path} to Fuseki as {name}")
+
+
+def fuseki_is_on():
+
+    try:
+        urlopen(f"{FUSEKI_URL}/query?{urlencode({'query': 'ASK {}'})}").close()
+        return True
+    except URLError:
+        return False
+
+
+def turn_fuseki_on():
+
+    # --mem keeps the graphs in memory, --update allows uploading them
+    command = [
+        "java",
+        "-cp",
+        "fuseki-server.jar",
+        "org.apache.jena.fuseki.main.cmds.FusekiServerUICmd",
+        "--update",
+        "--mem",
+        urlparse(FUSEKI_URL).path,
+    ]
+    server = subprocess.Popen(command, cwd=FUSEKI_DIR)
+    while not fuseki_is_on():
+        if server.poll() is not None:
+            raise RuntimeError("Fuseki did not start, see its log above")
+        time.sleep(1)
+    upload_graphs()
+    print(f"Fuseki is on at {FUSEKI_URL}, Ctrl+C turns it off")
+
+    # Ctrl+C stops the server too
+    try:
+        server.wait()
+    except KeyboardInterrupt:
+        server.wait()
+    print("Fuseki is off")
