@@ -28,5 +28,8 @@ BASE_IRI = "http://example.org/data-law/"
 # ROBOT ontology tool from https://robot.obolibrary.org, run with Java
 ROBOT_PATH = PROJECT_ROOT / "tools" / "robot.jar"
 
-# Fuseki dataset with the graphs, its server is started by hand
+# Fuseki server from https://jena.apache.org, run with Java
+FUSEKI_DIR = PROJECT_ROOT / "tools" / "apache-jena-fuseki-6.2.0"
+
+# Fuseki dataset with the graphs
 FUSEKI_URL = "http://localhost:3030/data-law"

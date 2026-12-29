@@ -20,11 +20,6 @@ Server that stores the graphs and answers SPARQL queries.
    https://archive.apache.org/dist/jena/binaries/apache-jena-fuseki-6.2.0.zip
 2. Unpack it into `tools/apache-jena-fuseki-6.2.0`.
 
-Start the server and keep it running. Start it from its own folder (commands for Windows):
-
-```
-cd tools\apache-jena-fuseki-6.2.0
-fuseki-server.bat --update --loc=..\..\data\fuseki /data-law
-```
-
-The server runs until stopped with Ctrl+C, its web page is http://localhost:3030.
+Turn it on with `python scripts/run_fuseki.py` and keep that terminal open,
+Ctrl+C turns it off. It keeps the graphs in memory and loads them from `data/`
+when it is turned on. Its web page is http://localhost:3030.

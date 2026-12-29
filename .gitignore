@@ -186,8 +186,6 @@ data/corrected/*
 !data/corrected/.gitkeep
 data/ontology/*
 !data/ontology/.gitkeep
-data/fuseki/*
-!data/fuseki/.gitkeep
 data/answers/*
 !data/answers/.gitkeep
 tmp/*
