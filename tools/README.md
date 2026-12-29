@@ -13,6 +13,11 @@ Runs the HermiT reasoner on the ontology and measures it.
 `scripts/run_ontology_pipeline.py` and `scripts/run_validation_pipeline.py`
 run it.
 
+## DPV
+
+The validation pipeline reads DPV 2.3 (core, GDPR and AI Act) from
+https://w3c-cg.github.io/dpv/2.3/. It needs an internet connection.
+
 ## Fuseki
 
 Server that stores the graphs and answers SPARQL queries.
