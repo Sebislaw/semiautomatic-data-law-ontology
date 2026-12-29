@@ -3,7 +3,12 @@ from pathlib import Path
 
 from rdflib import OWL, RDF, Graph, URIRef
 
-from settings import BASE_IRI, GRAPH_DATA_DIR, ONTOLOGY_DATA_DIR, ROBOT_PATH
+from settings import (
+    BASE_IRI,
+    CORRECTED_DATA_DIR,
+    ONTOLOGY_DATA_DIR,
+    ROBOT_PATH,
+)
 
 QUERIES_DIR = Path(__file__).parent / "queries"
 
@@ -11,7 +16,7 @@ QUERIES_DIR = Path(__file__).parent / "queries"
 def build_ontology():
 
     # The ontology keeps the prefixes of the candidate graph
-    candidates = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
+    candidates = Graph().parse(CORRECTED_DATA_DIR / "candidates.ttl")
     ontology = Graph()
     for prefix, namespace in candidates.namespaces():
         ontology.bind(prefix, namespace)
