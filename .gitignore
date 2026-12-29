@@ -191,3 +191,4 @@ data/fuseki/*
 tmp/*
 tools/*
 !tools/.gitkeep
+!tools/README.md

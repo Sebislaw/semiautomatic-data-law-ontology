@@ -2,7 +2,13 @@ import json
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from settings import FUSEKI_URL
+from settings import (
+    BASE_IRI,
+    CORRECTED_DATA_DIR,
+    FUSEKI_URL,
+    GRAPH_DATA_DIR,
+    ONTOLOGY_DATA_DIR,
+)
 
 
 def upload_graph(path, name):
@@ -27,3 +33,19 @@ def run_query(query):
     )
     with urlopen(request) as response:
         return json.load(response)["results"]["bindings"]
+
+
+def upload_graphs():
+
+    # Every graph saved by the pipeline is named by its folder and file,
+    # e.g. http://example.org/data-law/graph/candidates
+    paths = [
+        GRAPH_DATA_DIR / "candidates.ttl",
+        CORRECTED_DATA_DIR / "candidates.ttl",
+        ONTOLOGY_DATA_DIR / "ontology.ttl",
+        ONTOLOGY_DATA_DIR / "ontology_inferred.ttl",
+    ]
+    for path in paths:
+        name = f"{BASE_IRI}{path.parent.name}/{path.stem}"
+        upload_graph(path, name)
+        print(f"Uploaded {path} to Fuseki as {name}")
