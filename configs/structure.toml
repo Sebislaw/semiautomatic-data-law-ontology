@@ -1,4 +1,4 @@
-# [GDPR], [AI_Act] - file name in data/raw without extension
+# [section] - file name in data/raw without extension, e.g. [GDPR] for GDPR.pdf
 # recitals, articles, signatures, annexes - line that starts this part of the act
 # recital, chapter, section, article, annex, paragraph, point - line that starts this unit,
 #     the part in ( ) is the unit's number

@@ -57,7 +57,7 @@ def unit_iri(act, unit_id):
 
 def read_terms():
 
-    # Rows of both acts grouped by their term
+    # Rows of all acts grouped by their term
     rows_of_term = defaultdict(list)
     for terms_path in sorted(ENRICHED_DATA_DIR.glob("*_terms.csv")):
         for row in read_csv(terms_path):
