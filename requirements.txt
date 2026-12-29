@@ -5,3 +5,6 @@ spacy
 nltk
 rdflib
 matplotlib
+fastapi
+uvicorn
+python-multipart
