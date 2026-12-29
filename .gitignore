@@ -186,6 +186,9 @@ data/corrected/*
 !data/corrected/.gitkeep
 data/ontology/*
 !data/ontology/.gitkeep
+data/fuseki/*
+!data/fuseki/.gitkeep
 tmp/*
 tools/*
 !tools/.gitkeep
+!tools/README.md
