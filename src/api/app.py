@@ -3,6 +3,7 @@ import subprocess
 import sys
 from html import escape
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse
@@ -18,6 +19,7 @@ from settings import (
 )
 from storage.clear_pipeline_data import PIPELINE_FILES, clear_pipeline_data
 from storage.csv_files import read_csv, write_csv
+from storage.fuseki import run_query
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 TABS = {
@@ -145,6 +147,36 @@ def render_correction(search):
     return "".join(content)
 
 
+def render_sparql(query="", rows=None):
+    content = [
+        "<h1>SPARQL</h1>"
+        '<form action="/sparql" method="post">'
+        f'<textarea name="query" required>{escape(query)}</textarea>'
+        '<button type="submit">Run query</button></form>'
+    ]
+    if rows is not None:
+        if rows:
+            columns = rows[0].keys()
+            content.append(
+                "<table><thead><tr>"
+                + "".join(f"<th>{escape(name)}</th>" for name in columns)
+                + "</tr></thead><tbody>"
+                + "".join(
+                    "<tr>"
+                    + "".join(
+                        f"<td>{escape(row[name]['value'])}</td>"
+                        for name in columns
+                    )
+                    + "</tr>"
+                    for row in rows
+                )
+                + "</tbody></table>"
+            )
+        else:
+            content.append("<p>No results.</p>")
+    return "".join(content)
+
+
 def render_directory(directory):
     if not directory.is_dir():
         return ""
@@ -160,7 +192,13 @@ def render_directory(directory):
 
 
 def render_page(
-    tab="input", message="", output="", status_code=200, search=""
+    tab="input",
+    message="",
+    output="",
+    status_code=200,
+    search="",
+    query="",
+    rows=None,
 ):
     navigation = ""
     for key, label in TABS.items():
@@ -192,6 +230,8 @@ def render_page(
         )
     elif tab == "correction":
         content = render_correction(search)
+    elif tab == "sparql":
+        content = render_sparql(query, rows)
     else:
         content = f"<h1>{TABS[tab]}</h1>"
     feedback = f"<p>{escape(message)}</p>" if message else ""
@@ -291,6 +331,31 @@ def run_pipeline():
 def clear_data():
     clear_pipeline_data()
     return render_page("input")
+
+
+@app.post("/sparql", response_class=HTMLResponse)
+def sparql_query(query: str = Form("")):
+    if not query.strip():
+        return render_page("sparql", "Enter a SPARQL query.", status_code=400)
+    try:
+        rows = run_query(query)
+    except HTTPError as error:
+        return render_page(
+            "sparql",
+            "SPARQL query failed.",
+            error.read().decode("utf-8", errors="replace"),
+            status_code=400,
+            query=query,
+        )
+    except URLError as error:
+        return render_page(
+            "sparql",
+            "Could not connect to Fuseki.",
+            str(error.reason),
+            status_code=503,
+            query=query,
+        )
+    return render_page("sparql", query=query, rows=rows)
 
 
 @app.post("/correction", response_class=HTMLResponse)
