@@ -50,9 +50,20 @@ def upload_graphs():
         ONTOLOGY_DATA_DIR / "ontology_inferred.ttl",
     ]
     for path in paths:
+        if not path.is_file():
+            continue
         name = f"{BASE_IRI}{path.parent.name}/{path.stem}"
         upload_graph(path, name)
         print(f"Uploaded {path} to Fuseki as {name}")
+
+
+def clear_graphs():
+
+    request = Request(
+        f"{FUSEKI_URL}/update",
+        data=urlencode({"update": "CLEAR ALL"}).encode(),
+    )
+    urlopen(request).close()
 
 
 def fuseki_is_on():
@@ -64,7 +75,7 @@ def fuseki_is_on():
         return False
 
 
-def turn_fuseki_on():
+def start_fuseki():
 
     # --mem keeps the graphs in memory, --update allows uploading them
     command = [
@@ -82,6 +93,12 @@ def turn_fuseki_on():
             raise RuntimeError("Fuseki did not start, see its log above")
         time.sleep(1)
     upload_graphs()
+    return server
+
+
+def turn_fuseki_on():
+
+    server = start_fuseki()
     print(f"Fuseki is on at {FUSEKI_URL}, Ctrl+C turns it off")
 
     # Ctrl+C stops the server too
