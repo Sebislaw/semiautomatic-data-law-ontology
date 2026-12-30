@@ -7,6 +7,7 @@ from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from rdflib import BNode, Graph, URIRef
 
 from correction.correct_graph import read_values
@@ -16,12 +17,18 @@ from settings import (
     GRAPH_DATA_DIR,
     PROJECT_ROOT,
     RAW_DATA_DIR,
+    VALIDATION_DATA_DIR,
 )
 from storage.clear_pipeline_data import PIPELINE_FILES, clear_pipeline_data
 from storage.csv_files import read_csv, write_csv
 from storage.fuseki import run_query
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.mount(
+    "/validation-results",
+    StaticFiles(directory=VALIDATION_DATA_DIR),
+    name="validation-results",
+)
 TABS = {
     "input": "Input data",
     "correction": "Correction",
@@ -177,6 +184,93 @@ def render_sparql(query="", rows=None):
     return "".join(content)
 
 
+def render_table(rows):
+    if not rows:
+        return "<p>No results.</p>"
+    columns = rows[0].keys()
+    return (
+        "<table><thead><tr>"
+        + "".join(f"<th>{escape(column)}</th>" for column in columns)
+        + "</tr></thead><tbody>"
+        + "".join(
+            "<tr>"
+            + "".join(f"<td>{escape(row[column])}</td>" for column in columns)
+            + "</tr>"
+            for row in rows
+        )
+        + "</tbody></table>"
+    )
+
+
+def render_validation(show_results=True):
+    content = [
+        "<h1>Validation</h1>"
+        '<form action="/validation" method="post">'
+        '<button type="submit">Run validation</button></form>'
+    ]
+    files = [
+        "ontology_metrics.csv",
+        "ontology_inferred_metrics.csv",
+        "dpv_counts.csv",
+        "dpv_matches.csv",
+        "ontology_metrics.png",
+        "dpv_matches.png",
+    ]
+    if not show_results or not all(
+        (VALIDATION_DATA_DIR / name).is_file() for name in files
+    ):
+        return "".join(content)
+
+    metrics = read_csv(VALIDATION_DATA_DIR / files[0])
+    inferred = {
+        row["metric"]: row["metric_value"]
+        for row in read_csv(VALIDATION_DATA_DIR / files[1])
+    }
+    content.extend(
+        [
+            "<h2>Ontology metrics</h2>",
+            render_table(
+                [
+                    {
+                        "Metric": row["metric"],
+                        "Ontology": row["metric_value"],
+                        "Ontology inferred": inferred[row["metric"]],
+                    }
+                    for row in metrics
+                ]
+            ),
+            '<img src="/validation-results/ontology_metrics.png" '
+            'alt="Ontology metrics">',
+            "<h2>DPV match counts</h2>",
+            render_table(
+                [
+                    {
+                        "DPV part": row["dpv_part"],
+                        "Match count": row["match_count"],
+                    }
+                    for row in read_csv(VALIDATION_DATA_DIR / files[2])
+                ]
+            ),
+            '<img src="/validation-results/dpv_matches.png" '
+            'alt="DPV match counts">',
+            "<h2>DPV matches</h2>",
+            render_table(
+                [
+                    {
+                        "Term": row["term"],
+                        "Term IRI": row["term_iri"],
+                        "DPV part": row["dpv_part"],
+                        "DPV concept": row["dpv_concept"],
+                        "DPV IRI": row["dpv_iri"],
+                    }
+                    for row in read_csv(VALIDATION_DATA_DIR / files[3])
+                ]
+            ),
+        ]
+    )
+    return "".join(content)
+
+
 def render_directory(directory):
     if not directory.is_dir():
         return ""
@@ -232,6 +326,8 @@ def render_page(
         content = render_correction(search)
     elif tab == "sparql":
         content = render_sparql(query, rows)
+    elif tab == "validation":
+        content = render_validation(show_results=not message)
     else:
         content = f"<h1>{TABS[tab]}</h1>"
     feedback = f"<p>{escape(message)}</p>" if message else ""
@@ -325,6 +421,29 @@ def run_pipeline():
             status_code=500,
         )
     return render_page("input")
+
+
+@app.post("/validation", response_class=HTMLResponse)
+def run_validation():
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / "run_validation_pipeline.py"),
+        ],
+        cwd=PROJECT_ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode:
+        return render_page(
+            "validation",
+            "Validation failed.",
+            result.stdout,
+            status_code=500,
+        )
+    return render_page("validation")
 
 
 @app.post("/clear", response_class=HTMLResponse)
