@@ -36,6 +36,6 @@ def correct_candidate_graph():
         print(f"{','.join(rule.values())}: {removed} removed, {added} added")
 
     # Save the corrected graph in Turtle
-    output_path = CORRECTED_DATA_DIR / "candidates.ttl"
+    output_path = CORRECTED_DATA_DIR / "corrected_candidates.ttl"
     graph.serialize(output_path, format="turtle")
     print(f"Corrected candidate graph, saved as {output_path}")
