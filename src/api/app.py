@@ -17,6 +17,7 @@ from correction.correct_graph import read_values
 from settings import (
     ANSWERS_DATA_DIR,
     CORRECTION_RULES_PATH,
+    FRONTEND_DIR,
     GRAPH_DATA_DIR,
     PROJECT_ROOT,
     RAW_DATA_DIR,
@@ -32,6 +33,7 @@ from storage.data_status import (
 from storage.fuseki import clear_graphs, fuseki_is_on, run_query
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
 app.mount(
     "/validation-results",
     StaticFiles(directory=VALIDATION_DATA_DIR),
@@ -72,54 +74,60 @@ def correction_form(action, fields, button):
     )
 
 
+def render_html_table(columns, rows):
+    # Cells are already HTML, a wide table scrolls inside its own box
+    head = "".join(f"<th>{escape(column)}</th>" for column in columns)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+        for row in rows
+    )
+    return (
+        f'<div class="table"><table><thead><tr>{head}</tr></thead>'
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def find_triples(search):
+    graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
+    matches = []
+    for triple in graph:
+        if any(isinstance(value, BNode) for value in triple):
+            continue
+        values = tuple(value.n3(graph.namespace_manager) for value in triple)
+        text = " ".join(
+            f"{value} {serialized}"
+            for value, serialized in zip(triple, values)
+        )
+        if search.casefold() in text.casefold():
+            matches.append(values)
+    return sorted(matches)
+
+
+def render_matches(search):
+    matches = find_triples(search)
+    if not matches:
+        return "<p>No matches.</p>"
+    rows = []
+    for triple in matches:
+        fields = (
+            f'<input type="hidden" name="search" value="{escape(search)}">'
+        )
+        fields += "".join(
+            f'<input type="hidden" name="{column}" value="{escape(value)}">'
+            for column, value in zip(CORRECTION_COLUMNS[1:], triple)
+        )
+        rows.append(
+            [escape(value) for value in triple]
+            + [correction_form("remove", fields, "Remove triple")]
+        )
+    return render_html_table(["Subject", "Predicate", "Object", ""], rows)
+
+
 def render_correction(search):
     search = search.strip()
     content = ["<h1>Correction</h1>"]
     if not (GRAPH_DATA_DIR / "candidates.ttl").is_file():
         return "".join(content) + "<p>Candidate graph not found.</p>"
-
-    content.append(
-        "<h2>Candidate graph</h2>"
-        '<form action="/" method="get">'
-        '<input type="hidden" name="tab" value="correction">'
-        f'<label>Search <input name="search" value="{escape(search)}"></label>'
-        '<button type="submit">Search</button></form>'
-    )
-    if search:
-        graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
-        matches = []
-        for triple in graph:
-            if any(isinstance(value, BNode) for value in triple):
-                continue
-            values = tuple(
-                value.n3(graph.namespace_manager) for value in triple
-            )
-            text = " ".join(
-                f"{value} {serialized}"
-                for value, serialized in zip(triple, values)
-            )
-            if search.casefold() in text.casefold():
-                matches.append(values)
-        if matches:
-            content.append("<ul>")
-            for triple in sorted(matches):
-                fields = "".join(
-                    f'<input type="hidden" name="{column}" '
-                    f'value="{escape(value)}">'
-                    for column, value in zip(CORRECTION_COLUMNS[1:], triple)
-                )
-                fields = (
-                    f'<input type="hidden" name="search" '
-                    f'value="{escape(search)}">' + fields
-                )
-                content.append(
-                    f'<li>{" ".join(escape(value) for value in triple)}'
-                    f'{correction_form("remove", fields, "Remove triple")}'
-                    "</li>"
-                )
-            content.append("</ul>")
-        else:
-            content.append("<p>No matches.</p>")
 
     content.extend(
         [
@@ -144,21 +152,24 @@ def render_correction(search):
     rules = read_csv(CORRECTION_RULES_PATH)
     if rules:
         content.append(
-            "<h2>Corrections</h2><ul>"
-            + "".join(
-                f"<li>{escape(rule['action'])}: "
-                f"{escape(rule['subject'])} {escape(rule['predicate'])} "
-                f"{escape(rule['object'])}</li>"
-                for rule in rules
-            )
-            + "</ul>"
+            "<h2>Corrections</h2>"
+            '<div class="actions">'
+            + correction_form("apply", "", "Apply corrections")
+            + correction_form("clear", "", "Clear corrections")
+            + "</div>"
+            + render_table(rules)
         )
-        content.extend(
-            [
-                correction_form("apply", "", "Apply corrections"),
-                correction_form("clear", "", "Clear corrections"),
-            ]
-        )
+
+    # Search results can be long, so they are the last part of the tab
+    content.append(
+        "<h2>Candidate graph</h2>"
+        '<form action="/" method="get">'
+        '<input type="hidden" name="tab" value="correction">'
+        f'<label>Search <input name="search" value="{escape(search)}"></label>'
+        '<button type="submit">Search</button></form>'
+    )
+    if search:
+        content.append(render_matches(search))
     return "".join(content)
 
 
@@ -175,28 +186,24 @@ def render_sparql(query="", rows=None):
     content = [
         "<h1>SPARQL</h1>"
         '<form action="/sparql" method="post">'
-        f'<textarea name="query" required>{escape(query)}</textarea>'
+        '<textarea name="query" rows="12" required>'
+        f"{escape(query)}</textarea>"
         '<button type="submit">Run query</button>'
         '<button type="submit" formaction="/export/sparql">Export CSV</button>'
         "</form>"
     ]
     if rows is not None:
+        content.append("<h2>Results</h2>")
         if rows:
             columns = query_columns(rows)
             content.append(
-                "<table><thead><tr>"
-                + "".join(f"<th>{escape(name)}</th>" for name in columns)
-                + "</tr></thead><tbody>"
-                + "".join(
-                    "<tr>"
-                    + "".join(
-                        f"<td>{escape(read_cell(row, name))}</td>"
-                        for name in columns
-                    )
-                    + "</tr>"
-                    for row in rows
+                render_html_table(
+                    columns,
+                    [
+                        [escape(read_cell(row, name)) for name in columns]
+                        for row in rows
+                    ],
                 )
-                + "</tbody></table>"
             )
         else:
             content.append("<p>No results.</p>")
@@ -206,31 +213,29 @@ def render_sparql(query="", rows=None):
 def render_table(rows):
     if not rows:
         return "<p>No results.</p>"
-    columns = rows[0].keys()
-    return (
-        "<table><thead><tr>"
-        + "".join(f"<th>{escape(column)}</th>" for column in columns)
-        + "</tr></thead><tbody>"
-        + "".join(
-            "<tr>"
-            + "".join(f"<td>{escape(row[column])}</td>" for column in columns)
-            + "</tr>"
-            for row in rows
-        )
-        + "</tbody></table>"
+    columns = list(rows[0])
+    return render_html_table(
+        columns,
+        [[escape(row[column]) for column in columns] for row in rows],
     )
 
 
 def render_validation(show_results=True):
+    paths = result_files(VALIDATION_DATA_DIR)
     content = [
         "<h1>Validation</h1>"
+        '<div class="actions">'
         '<form action="/validation" method="post">'
         '<button type="submit">Run validation</button></form>'
     ]
-    paths = result_files(VALIDATION_DATA_DIR)
+    if paths:
+        content.append(
+            '<form action="/export/validation" method="get">'
+            '<button type="submit">Export report</button></form>'
+        )
+    content.append("</div>")
     if not show_results or not paths:
         return "".join(content)
-    content.append('<p><a href="/export/validation">Export report</a></p>')
 
     # ROBOT metrics of both ontologies are compared in one table
     metrics_paths = [
@@ -311,7 +316,8 @@ def render_page(
             + "</ul></li></ul>"
         )
         content = (
-            f"<h1>Input data</h1>{tree}"
+            "<h1>Input data</h1>"
+            '<div class="actions">'
             '<form action="/upload" method="post" '
             'enctype="multipart/form-data">'
             '<input type="file" name="files" multiple required hidden '
@@ -323,6 +329,7 @@ def render_page(
             '<button type="submit">Run pipeline</button></form>'
             '<form action="/clear" method="post">'
             '<button type="submit">Clear</button></form>'
+            f"</div><h2>Files</h2>{tree}"
         )
     elif tab == "correction":
         content = render_correction(search)
@@ -340,9 +347,12 @@ def render_page(
     details = f"<pre>{escape(output)}</pre>" if output else ""
     return HTMLResponse(
         '<!DOCTYPE html><html lang="en">'
-        '<head><meta charset="utf-8"><title>Data law ontology</title></head>'
-        f"<body><nav>{navigation}</nav>{status}{feedback}{details}"
-        f"{content}</body>"
+        '<head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Data law ontology</title>"
+        '<link rel="stylesheet" href="/frontend/style.css"></head>'
+        f"<body><header><nav>{navigation}</nav>{status}</header>"
+        f"<main>{feedback}{details}{content}</main></body>"
         "</html>",
         status_code=status_code,
     )
