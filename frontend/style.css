@@ -47,6 +47,21 @@ textarea {
     overflow-x: auto;
 }
 
+/* Many search results scroll, so the rest of the tab stays close */
+.matches .table {
+    max-height: 24rem;
+    overflow: auto;
+}
+
+/* Long IRIs break, so the Remove button stays visible */
+.matches td {
+    overflow-wrap: anywhere;
+}
+
+.matches button {
+    white-space: nowrap;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;

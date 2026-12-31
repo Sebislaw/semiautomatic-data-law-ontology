@@ -129,60 +129,91 @@ def render_matches(search):
         )
         rows.append(
             [escape(value) for value in triple]
-            + [correction_form("remove", fields, "Remove triple")]
+            + [correction_form("remove", fields, "Remove")]
         )
-    return render_html_table(["Subject", "Predicate", "Object", ""], rows)
+    table = render_html_table(["Subject", "Predicate", "Object", ""], rows)
+    return f'<div class="matches">{table}</div>'
+
+
+def render_saved_corrections():
+    content = ["<h2>Saved corrections</h2>"]
+    rules = read_csv(CORRECTION_RULES_PATH)
+    if not rules:
+        return "".join(content) + "<p>No corrections yet.</p>"
+    content.append(
+        "<p>The ontology changes after Apply to ontology.</p>"
+        '<div class="actions">'
+        + correction_form("apply", "", "Apply to ontology")
+        + correction_form(
+            "clear", "", "Delete all corrections", "Delete all corrections?"
+        )
+        + "</div>"
+    )
+    content.append(
+        render_html_table(
+            ["Action", "Subject", "Predicate", "Object"],
+            [
+                [escape(rule[column]) for column in CORRECTION_COLUMNS]
+                for rule in rules
+            ],
+        )
+    )
+    return "".join(content)
 
 
 def render_correction(search):
     search = search.strip()
     content = ["<h1>Correction</h1>"]
     if not (GRAPH_DATA_DIR / "candidates.ttl").is_file():
-        return "".join(content) + "<p>Candidate graph not found.</p>"
+        return "".join(content) + (
+            "<p>Run the pipeline first, there is nothing to correct yet.</p>"
+        )
 
+    # Prefixes are the ones bound to the candidate graph
+    content.append(
+        "<p>Write an IRI with its prefix, for example "
+        "<code>term:personal_data</code> for a term, "
+        "<code>relation:accept</code> for a relation or "
+        "<code>skos:broader</code> for a broader term. An IRI shown in "
+        "&lt;&gt; in the search results is written the same way. Write text "
+        'in quotes with its language: <code>"personal data"@en</code>.</p>'
+    )
     content.extend(
         [
             "<h2>Add triple</h2>"
             + correction_form(
                 "add",
-                '<label>Subject <input name="subject"></label>'
-                '<label>Predicate <input name="predicate"></label>'
-                '<label>Object <input name="object"></label>',
-                "Add triple",
+                '<label>Subject <input name="subject" '
+                'placeholder="term:personal_data"></label>'
+                '<label>Predicate <input name="predicate" '
+                'placeholder="skos:broader"></label>'
+                '<label>Object <input name="object" '
+                'placeholder="term:data"></label>',
+                "Add",
             ),
-            "<h2>Replace IRI everywhere</h2>"
+            "<h2>Rename IRI in all triples</h2>"
             + correction_form(
                 "rename",
-                '<label>Old IRI <input name="old_iri"></label>'
-                '<label>New IRI <input name="new_iri"></label>',
-                "Replace IRI",
+                '<label>Current IRI <input name="old_iri" '
+                'placeholder="term:such_personal_data"></label>'
+                '<label>New IRI <input name="new_iri" '
+                'placeholder="term:personal_data"></label>',
+                "Rename",
             ),
+            '<h2 id="remove">Remove triple</h2>'
+            '<form action="/#remove" method="get">'
+            '<input type="hidden" name="tab" value="correction">'
+            "<label>Find triples containing "
+            f'<input name="search" value="{escape(search)}" '
+            'placeholder="personal data"></label>'
+            '<button type="submit">Search</button></form>',
         ]
-    )
-
-    rules = read_csv(CORRECTION_RULES_PATH)
-    if rules:
-        content.append(
-            "<h2>Corrections</h2>"
-            '<div class="actions">'
-            + correction_form("apply", "", "Apply corrections")
-            + correction_form(
-                "clear", "", "Clear corrections", "Remove all corrections?"
-            )
-            + "</div>"
-            + render_table(rules)
-        )
-
-    # Search results can be long, so they are the last part of the tab
-    content.append(
-        "<h2>Candidate graph</h2>"
-        '<form action="/" method="get">'
-        '<input type="hidden" name="tab" value="correction">'
-        f'<label>Search <input name="search" value="{escape(search)}"></label>'
-        '<button type="submit">Search</button></form>'
     )
     if search:
         content.append(render_matches(search))
+
+    # The list is the result of the three actions above, so it is last
+    content.append(render_saved_corrections())
     return "".join(content)
 
 
@@ -617,4 +648,4 @@ def correction_action(
             "correction", "Enter two different IRIs.", status_code=400
         )
     save_correction(action, values, graph)
-    return render_page("correction", search=search)
+    return render_page("correction", "Correction saved.", search=search)
