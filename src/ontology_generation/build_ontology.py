@@ -8,12 +8,18 @@ from settings import (
     CORRECTED_DATA_DIR,
     ONTOLOGY_DATA_DIR,
     ROBOT_PATH,
+    VALIDATION_DATA_DIR,
 )
+from storage.data_status import result_files
 
 QUERIES_DIR = Path(__file__).parent / "queries"
 
 
 def build_ontology():
+
+    # Validation results of the previous ontology are removed
+    for path in result_files(VALIDATION_DATA_DIR):
+        path.unlink()
 
     # The ontology keeps the prefixes of the candidate graph
     candidates = Graph().parse(CORRECTED_DATA_DIR / "candidates.ttl")

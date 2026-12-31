@@ -2,17 +2,20 @@ import shutil
 import subprocess
 import sys
 from html import escape
+from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from zipfile import ZipFile
 
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from rdflib import BNode, Graph, URIRef
 
 from correction.correct_graph import read_values
 
 from settings import (
+    ANSWERS_DATA_DIR,
     CORRECTION_RULES_PATH,
     GRAPH_DATA_DIR,
     PROJECT_ROOT,
@@ -21,7 +24,12 @@ from settings import (
 )
 from storage.clear_pipeline_data import PIPELINE_FILES, clear_pipeline_data
 from storage.csv_files import read_csv, write_csv
-from storage.fuseki import run_query
+from storage.data_status import (
+    ontology_status,
+    result_files,
+    validation_status,
+)
+from storage.fuseki import clear_graphs, fuseki_is_on, run_query
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.mount(
@@ -154,16 +162,27 @@ def render_correction(search):
     return "".join(content)
 
 
+def query_columns(rows):
+    return list(dict.fromkeys(name for row in rows for name in row))
+
+
+def read_cell(row, name):
+    # A variable of an OPTIONAL pattern is missing from a row without a value
+    return row.get(name, {}).get("value", "")
+
+
 def render_sparql(query="", rows=None):
     content = [
         "<h1>SPARQL</h1>"
         '<form action="/sparql" method="post">'
         f'<textarea name="query" required>{escape(query)}</textarea>'
-        '<button type="submit">Run query</button></form>'
+        '<button type="submit">Run query</button>'
+        '<button type="submit" formaction="/export/sparql">Export CSV</button>'
+        "</form>"
     ]
     if rows is not None:
         if rows:
-            columns = rows[0].keys()
+            columns = query_columns(rows)
             content.append(
                 "<table><thead><tr>"
                 + "".join(f"<th>{escape(name)}</th>" for name in columns)
@@ -171,7 +190,7 @@ def render_sparql(query="", rows=None):
                 + "".join(
                     "<tr>"
                     + "".join(
-                        f"<td>{escape(row[name]['value'])}</td>"
+                        f"<td>{escape(read_cell(row, name))}</td>"
                         for name in columns
                     )
                     + "</tr>"
@@ -208,66 +227,49 @@ def render_validation(show_results=True):
         '<form action="/validation" method="post">'
         '<button type="submit">Run validation</button></form>'
     ]
-    files = [
-        "ontology_metrics.csv",
-        "ontology_inferred_metrics.csv",
-        "dpv_counts.csv",
-        "dpv_matches.csv",
-        "ontology_metrics.png",
-        "dpv_matches.png",
-    ]
-    if not show_results or not all(
-        (VALIDATION_DATA_DIR / name).is_file() for name in files
-    ):
+    paths = result_files(VALIDATION_DATA_DIR)
+    if not show_results or not paths:
         return "".join(content)
+    content.append('<p><a href="/export/validation">Export report</a></p>')
 
-    metrics = read_csv(VALIDATION_DATA_DIR / files[0])
-    inferred = {
-        row["metric"]: row["metric_value"]
-        for row in read_csv(VALIDATION_DATA_DIR / files[1])
-    }
-    content.extend(
-        [
-            "<h2>Ontology metrics</h2>",
-            render_table(
+    # ROBOT metrics of both ontologies are compared in one table
+    metrics_paths = [
+        VALIDATION_DATA_DIR / "ontology_metrics.csv",
+        VALIDATION_DATA_DIR / "ontology_inferred_metrics.csv",
+    ]
+    if all(path in paths for path in metrics_paths):
+        metrics, inferred_metrics = map(read_csv, metrics_paths)
+        inferred = {
+            row["metric"]: row["metric_value"] for row in inferred_metrics
+        }
+        content.append(
+            "<h2>Ontology metrics</h2>"
+            + render_table(
                 [
                     {
                         "Metric": row["metric"],
                         "Ontology": row["metric_value"],
-                        "Ontology inferred": inferred[row["metric"]],
+                        "Ontology inferred": inferred.get(row["metric"], ""),
                     }
                     for row in metrics
                 ]
-            ),
-            '<img src="/validation-results/ontology_metrics.png" '
-            'alt="Ontology metrics">',
-            "<h2>DPV match counts</h2>",
-            render_table(
-                [
-                    {
-                        "DPV part": row["dpv_part"],
-                        "Match count": row["match_count"],
-                    }
-                    for row in read_csv(VALIDATION_DATA_DIR / files[2])
-                ]
-            ),
-            '<img src="/validation-results/dpv_matches.png" '
-            'alt="DPV match counts">',
-            "<h2>DPV matches</h2>",
-            render_table(
-                [
-                    {
-                        "Term": row["term"],
-                        "Term IRI": row["term_iri"],
-                        "DPV part": row["dpv_part"],
-                        "DPV concept": row["dpv_concept"],
-                        "DPV IRI": row["dpv_iri"],
-                    }
-                    for row in read_csv(VALIDATION_DATA_DIR / files[3])
-                ]
-            ),
-        ]
-    )
+            )
+        )
+
+    # Every other file of the report is shown the way its type allows
+    for path in paths:
+        if path in metrics_paths:
+            continue
+        title = path.stem.replace("_", " ").capitalize()
+        title = title.replace("Dpv", "DPV")
+        source = f"/validation-results/{escape(path.name)}"
+        content.append(f"<h2>{escape(title)}</h2>")
+        if path.suffix == ".csv":
+            content.append(render_table(read_csv(path)))
+        elif path.suffix == ".png":
+            content.append(f'<img src="{source}" alt="{escape(title)}">')
+        else:
+            content.append(f'<a href="{source}">{escape(path.name)}</a>')
     return "".join(content)
 
 
@@ -330,12 +332,17 @@ def render_page(
         content = render_validation(show_results=not message)
     else:
         content = f"<h1>{TABS[tab]}</h1>"
+    status = (
+        f"<p>Ontology: {ontology_status()}, "
+        f"validation: {validation_status()}</p>"
+    )
     feedback = f"<p>{escape(message)}</p>" if message else ""
     details = f"<pre>{escape(output)}</pre>" if output else ""
     return HTMLResponse(
         '<!DOCTYPE html><html lang="en">'
         '<head><meta charset="utf-8"><title>Data law ontology</title></head>'
-        f"<body><nav>{navigation}</nav>{feedback}{details}{content}</body>"
+        f"<body><nav>{navigation}</nav>{status}{feedback}{details}"
+        f"{content}</body>"
         "</html>",
         status_code=status_code,
     )
@@ -345,7 +352,7 @@ def run_correction():
     result = subprocess.run(
         [
             sys.executable,
-            str(PROJECT_ROOT / "scripts" / "run_correction_pipeline.py"),
+            str(PROJECT_ROOT / "scripts" / "run_apply_pipeline.py"),
         ],
         cwd=PROJECT_ROOT,
         stdout=subprocess.PIPE,
@@ -449,17 +456,21 @@ def run_validation():
 @app.post("/clear", response_class=HTMLResponse)
 def clear_data():
     clear_pipeline_data()
+    if fuseki_is_on():
+        clear_graphs()
     return render_page("input")
 
 
-@app.post("/sparql", response_class=HTMLResponse)
-def sparql_query(query: str = Form("")):
+def ask_fuseki(query):
+    # Returns the rows of the answer or a page that explains the failure
     if not query.strip():
-        return render_page("sparql", "Enter a SPARQL query.", status_code=400)
+        return None, render_page(
+            "sparql", "Enter a SPARQL query.", status_code=400
+        )
     try:
-        rows = run_query(query)
+        return run_query(query), None
     except HTTPError as error:
-        return render_page(
+        return None, render_page(
             "sparql",
             "SPARQL query failed.",
             error.read().decode("utf-8", errors="replace"),
@@ -467,14 +478,56 @@ def sparql_query(query: str = Form("")):
             query=query,
         )
     except URLError as error:
-        return render_page(
+        return None, render_page(
             "sparql",
             "Could not connect to Fuseki.",
             str(error.reason),
             status_code=503,
             query=query,
         )
-    return render_page("sparql", query=query, rows=rows)
+
+
+@app.post("/sparql", response_class=HTMLResponse)
+def sparql_query(query: str = Form("")):
+    rows, error_page = ask_fuseki(query)
+    return error_page or render_page("sparql", query=query, rows=rows)
+
+
+@app.post("/export/sparql")
+def export_sparql(query: str = Form("")):
+    rows, error_page = ask_fuseki(query)
+    if error_page:
+        return error_page
+    if not rows:
+        return render_page("sparql", query=query, rows=rows)
+    columns = query_columns(rows)
+    path = ANSWERS_DATA_DIR / "gui_query.csv"
+    write_csv(
+        path,
+        [{name: read_cell(row, name) for name in columns} for row in rows],
+        columns,
+    )
+    return FileResponse(path, filename="sparql_results.csv")
+
+
+@app.get("/export/validation")
+def export_validation():
+    paths = result_files(VALIDATION_DATA_DIR)
+    if not paths:
+        return render_page(
+            "validation", "Run validation first.", status_code=404
+        )
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        for path in paths:
+            archive.write(path, path.name)
+    return Response(
+        buffer.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="validation.zip"'
+        },
+    )
 
 
 @app.post("/correction", response_class=HTMLResponse)
