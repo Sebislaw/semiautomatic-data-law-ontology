@@ -1,6 +1,4 @@
 import shutil
-import subprocess
-import sys
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -8,17 +6,30 @@ from urllib.error import HTTPError, URLError
 from zipfile import ZipFile
 
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from rdflib import BNode, Graph, URIRef
 
+from api.jobs import (
+    forget_job,
+    has_failed,
+    is_running,
+    job,
+    job_report,
+    start_job,
+)
 from correction.correct_graph import read_values
 
 from settings import (
     ANSWERS_DATA_DIR,
     CORRECTION_RULES_PATH,
+    FRONTEND_DIR,
     GRAPH_DATA_DIR,
-    PROJECT_ROOT,
     RAW_DATA_DIR,
     VALIDATION_DATA_DIR,
 )
@@ -32,6 +43,7 @@ from storage.data_status import (
 from storage.fuseki import clear_graphs, fuseki_is_on, run_query
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
 app.mount(
     "/validation-results",
     StaticFiles(directory=VALIDATION_DATA_DIR),
@@ -64,101 +76,144 @@ def save_correction(action, values, graph):
         write_csv(CORRECTION_RULES_PATH, rules, CORRECTION_COLUMNS)
 
 
-def correction_form(action, fields, button):
+def correction_form(action, fields, button, question=""):
+    confirm = f" onsubmit=\"return confirm('{question}')\"" if question else ""
     return (
-        '<form action="/correction" method="post">'
+        f'<form action="/correction" method="post"{confirm}>'
         f'<input type="hidden" name="action" value="{action}">'
         f'{fields}<button type="submit">{button}</button></form>'
     )
+
+
+def render_html_table(columns, rows):
+    # Cells are already HTML, a wide table scrolls inside its own box
+    head = "".join(f"<th>{escape(column)}</th>" for column in columns)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+        for row in rows
+    )
+    return (
+        f'<div class="table"><table><thead><tr>{head}</tr></thead>'
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def find_triples(search):
+    graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
+    matches = []
+    for triple in graph:
+        if any(isinstance(value, BNode) for value in triple):
+            continue
+        values = tuple(value.n3(graph.namespace_manager) for value in triple)
+        text = " ".join(
+            f"{value} {serialized}"
+            for value, serialized in zip(triple, values)
+        )
+        if search.casefold() in text.casefold():
+            matches.append(values)
+    return sorted(matches)
+
+
+def render_matches(search):
+    matches = find_triples(search)
+    if not matches:
+        return "<p>No matches.</p>"
+    rows = []
+    for triple in matches:
+        fields = (
+            f'<input type="hidden" name="search" value="{escape(search)}">'
+        )
+        fields += "".join(
+            f'<input type="hidden" name="{column}" value="{escape(value)}">'
+            for column, value in zip(CORRECTION_COLUMNS[1:], triple)
+        )
+        rows.append(
+            [escape(value) for value in triple]
+            + [correction_form("remove", fields, "Remove")]
+        )
+    table = render_html_table(["Subject", "Predicate", "Object", ""], rows)
+    return f'<div class="matches">{table}</div>'
+
+
+def render_saved_corrections():
+    content = ["<h2>Saved corrections</h2>"]
+    rules = read_csv(CORRECTION_RULES_PATH)
+    if not rules:
+        return "".join(content) + "<p>No corrections yet.</p>"
+    content.append(
+        "<p>The ontology changes after Apply to ontology.</p>"
+        '<div class="actions">'
+        + correction_form("apply", "", "Apply to ontology")
+        + correction_form(
+            "clear", "", "Delete all corrections", "Delete all corrections?"
+        )
+        + "</div>"
+    )
+    content.append(
+        render_html_table(
+            ["Action", "Subject", "Predicate", "Object"],
+            [
+                [escape(rule[column]) for column in CORRECTION_COLUMNS]
+                for rule in rules
+            ],
+        )
+    )
+    return "".join(content)
 
 
 def render_correction(search):
     search = search.strip()
     content = ["<h1>Correction</h1>"]
     if not (GRAPH_DATA_DIR / "candidates.ttl").is_file():
-        return "".join(content) + "<p>Candidate graph not found.</p>"
+        return "".join(content) + (
+            "<p>Run the pipeline first, there is nothing to correct yet.</p>"
+        )
 
+    # Prefixes are the ones bound to the candidate graph
     content.append(
-        "<h2>Candidate graph</h2>"
-        '<form action="/" method="get">'
-        '<input type="hidden" name="tab" value="correction">'
-        f'<label>Search <input name="search" value="{escape(search)}"></label>'
-        '<button type="submit">Search</button></form>'
+        "<p>Write an IRI with its prefix, for example "
+        "<code>term:personal_data</code> for a term, "
+        "<code>relation:accept</code> for a relation or "
+        "<code>skos:broader</code> for a broader term. An IRI shown in "
+        "&lt;&gt; in the search results is written the same way. Write text "
+        'in quotes with its language: <code>"personal data"@en</code>.</p>'
     )
-    if search:
-        graph = Graph().parse(GRAPH_DATA_DIR / "candidates.ttl")
-        matches = []
-        for triple in graph:
-            if any(isinstance(value, BNode) for value in triple):
-                continue
-            values = tuple(
-                value.n3(graph.namespace_manager) for value in triple
-            )
-            text = " ".join(
-                f"{value} {serialized}"
-                for value, serialized in zip(triple, values)
-            )
-            if search.casefold() in text.casefold():
-                matches.append(values)
-        if matches:
-            content.append("<ul>")
-            for triple in sorted(matches):
-                fields = "".join(
-                    f'<input type="hidden" name="{column}" '
-                    f'value="{escape(value)}">'
-                    for column, value in zip(CORRECTION_COLUMNS[1:], triple)
-                )
-                fields = (
-                    f'<input type="hidden" name="search" '
-                    f'value="{escape(search)}">' + fields
-                )
-                content.append(
-                    f'<li>{" ".join(escape(value) for value in triple)}'
-                    f'{correction_form("remove", fields, "Remove triple")}'
-                    "</li>"
-                )
-            content.append("</ul>")
-        else:
-            content.append("<p>No matches.</p>")
-
     content.extend(
         [
             "<h2>Add triple</h2>"
             + correction_form(
                 "add",
-                '<label>Subject <input name="subject"></label>'
-                '<label>Predicate <input name="predicate"></label>'
-                '<label>Object <input name="object"></label>',
-                "Add triple",
+                '<label>Subject <input name="subject" '
+                'placeholder="term:personal_data"></label>'
+                '<label>Predicate <input name="predicate" '
+                'placeholder="skos:broader"></label>'
+                '<label>Object <input name="object" '
+                'placeholder="term:data"></label>',
+                "Add",
             ),
-            "<h2>Replace IRI everywhere</h2>"
+            "<h2>Rename IRI in all triples</h2>"
             + correction_form(
                 "rename",
-                '<label>Old IRI <input name="old_iri"></label>'
-                '<label>New IRI <input name="new_iri"></label>',
-                "Replace IRI",
+                '<label>Current IRI <input name="old_iri" '
+                'placeholder="term:such_personal_data"></label>'
+                '<label>New IRI <input name="new_iri" '
+                'placeholder="term:personal_data"></label>',
+                "Rename",
             ),
+            '<h2 id="remove">Remove triple</h2>'
+            '<form action="/#remove" method="get">'
+            '<input type="hidden" name="tab" value="correction">'
+            "<label>Find triples containing "
+            f'<input name="search" value="{escape(search)}" '
+            'placeholder="personal data"></label>'
+            '<button type="submit">Search</button></form>',
         ]
     )
+    if search:
+        content.append(render_matches(search))
 
-    rules = read_csv(CORRECTION_RULES_PATH)
-    if rules:
-        content.append(
-            "<h2>Corrections</h2><ul>"
-            + "".join(
-                f"<li>{escape(rule['action'])}: "
-                f"{escape(rule['subject'])} {escape(rule['predicate'])} "
-                f"{escape(rule['object'])}</li>"
-                for rule in rules
-            )
-            + "</ul>"
-        )
-        content.extend(
-            [
-                correction_form("apply", "", "Apply corrections"),
-                correction_form("clear", "", "Clear corrections"),
-            ]
-        )
+    # The list is the result of the three actions above, so it is last
+    content.append(render_saved_corrections())
     return "".join(content)
 
 
@@ -175,28 +230,24 @@ def render_sparql(query="", rows=None):
     content = [
         "<h1>SPARQL</h1>"
         '<form action="/sparql" method="post">'
-        f'<textarea name="query" required>{escape(query)}</textarea>'
+        '<textarea name="query" rows="12" required>'
+        f"{escape(query)}</textarea>"
         '<button type="submit">Run query</button>'
         '<button type="submit" formaction="/export/sparql">Export CSV</button>'
         "</form>"
     ]
     if rows is not None:
+        content.append("<h2>Results</h2>")
         if rows:
             columns = query_columns(rows)
             content.append(
-                "<table><thead><tr>"
-                + "".join(f"<th>{escape(name)}</th>" for name in columns)
-                + "</tr></thead><tbody>"
-                + "".join(
-                    "<tr>"
-                    + "".join(
-                        f"<td>{escape(read_cell(row, name))}</td>"
-                        for name in columns
-                    )
-                    + "</tr>"
-                    for row in rows
+                render_html_table(
+                    columns,
+                    [
+                        [escape(read_cell(row, name)) for name in columns]
+                        for row in rows
+                    ],
                 )
-                + "</tbody></table>"
             )
         else:
             content.append("<p>No results.</p>")
@@ -206,31 +257,29 @@ def render_sparql(query="", rows=None):
 def render_table(rows):
     if not rows:
         return "<p>No results.</p>"
-    columns = rows[0].keys()
-    return (
-        "<table><thead><tr>"
-        + "".join(f"<th>{escape(column)}</th>" for column in columns)
-        + "</tr></thead><tbody>"
-        + "".join(
-            "<tr>"
-            + "".join(f"<td>{escape(row[column])}</td>" for column in columns)
-            + "</tr>"
-            for row in rows
-        )
-        + "</tbody></table>"
+    columns = list(rows[0])
+    return render_html_table(
+        columns,
+        [[escape(row[column]) for column in columns] for row in rows],
     )
 
 
 def render_validation(show_results=True):
+    paths = result_files(VALIDATION_DATA_DIR)
     content = [
         "<h1>Validation</h1>"
+        '<div class="actions">'
         '<form action="/validation" method="post">'
         '<button type="submit">Run validation</button></form>'
     ]
-    paths = result_files(VALIDATION_DATA_DIR)
+    if paths:
+        content.append(
+            '<form action="/export/validation" method="get">'
+            '<button type="submit">Export report</button></form>'
+        )
+    content.append("</div>")
     if not show_results or not paths:
         return "".join(content)
-    content.append('<p><a href="/export/validation">Export report</a></p>')
 
     # ROBOT metrics of both ontologies are compared in one table
     metrics_paths = [
@@ -287,6 +336,36 @@ def render_directory(directory):
     return f"<ul>{''.join(children)}</ul>" if children else ""
 
 
+def render_input():
+    tree = "".join(
+        f"<li>{escape(directory.name)}{render_directory(directory)}</li>"
+        for directory, _ in PIPELINE_FILES
+    )
+    content = [
+        "<h1>Input data</h1>"
+        '<div class="actions">'
+        '<form action="/upload" method="post" '
+        'enctype="multipart/form-data">'
+        '<input type="file" name="files" multiple required hidden '
+        'onchange="this.form.submit()">'
+        '<button type="button" '
+        'onclick="this.previousElementSibling.click()">Add files</button>'
+        "</form>"
+        '<form action="/run-pipeline" method="post">'
+        '<button type="submit">Run pipeline</button></form>'
+        '<form action="/clear" method="post" '
+        "onsubmit=\"return confirm('Remove all data files?')\">"
+        '<button type="submit">Clear</button></form>'
+    ]
+    if data_files():
+        content.append(
+            '<form action="/export/data" method="get">'
+            '<button type="submit">Export files</button></form>'
+        )
+    content.append(f"</div><h2>Files</h2><ul>{tree}</ul>")
+    return "".join(content)
+
+
 def render_page(
     tab="input",
     message="",
@@ -300,38 +379,28 @@ def render_page(
     for key, label in TABS.items():
         current = ' aria-current="page"' if key == tab else ""
         navigation += f'<a href="/?tab={key}"{current}>{label}</a> '
-    if tab == "input":
-        tree = (
-            "<ul><li>data<ul>"
-            + "".join(
-                f"<li>{escape(directory.name)}"
-                f"{render_directory(directory)}</li>"
-                for directory, _ in PIPELINE_FILES
+    running = is_running()
+    refresh = ""
+    if job["tab"] == tab and not message:
+        message, output = job_report()
+        if running:
+            # The page reloads itself to show the progress of the script
+            refresh = (
+                '<meta http-equiv="refresh" ' f'content="1; url=/?tab={tab}">'
             )
-            + "</ul></li></ul>"
-        )
-        content = (
-            f"<h1>Input data</h1>{tree}"
-            '<form action="/upload" method="post" '
-            'enctype="multipart/form-data">'
-            '<input type="file" name="files" multiple required hidden '
-            'onchange="this.form.submit()">'
-            '<button type="button" '
-            'onclick="this.previousElementSibling.click()">Add files</button>'
-            "</form>"
-            '<form action="/run-pipeline" method="post">'
-            '<button type="submit">Run pipeline</button></form>'
-            '<form action="/clear" method="post">'
-            '<button type="submit">Clear</button></form>'
-        )
+    if tab == "input":
+        content = render_input()
     elif tab == "correction":
         content = render_correction(search)
     elif tab == "sparql":
         content = render_sparql(query, rows)
-    elif tab == "validation":
-        content = render_validation(show_results=not message)
     else:
-        content = f"<h1>{TABS[tab]}</h1>"
+        content = render_validation(
+            show_results=not running and not has_failed(tab)
+        )
+    # Buttons that change the files are blocked while a script runs
+    if running and tab != "sparql":
+        content = f"<fieldset disabled>{content}</fieldset>"
     status = (
         f"<p>Ontology: {ontology_status()}, "
         f"validation: {validation_status()}</p>"
@@ -340,31 +409,48 @@ def render_page(
     details = f"<pre>{escape(output)}</pre>" if output else ""
     return HTMLResponse(
         '<!DOCTYPE html><html lang="en">'
-        '<head><meta charset="utf-8"><title>Data law ontology</title></head>'
-        f"<body><nav>{navigation}</nav>{status}{feedback}{details}"
-        f"{content}</body>"
+        '<head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"{refresh}<title>Data law ontology</title>"
+        '<link rel="stylesheet" href="/frontend/style.css"></head>'
+        f"<body><header><nav>{navigation}</nav>{status}</header>"
+        f"<main>{feedback}{details}{content}</main></body>"
         "</html>",
         status_code=status_code,
     )
 
 
-def run_correction():
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(PROJECT_ROOT / "scripts" / "run_apply_pipeline.py"),
-        ],
-        cwd=PROJECT_ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
+def busy_page(tab):
+    return render_page(
+        tab, "Wait until the running task ends.", status_code=409
     )
-    if result.returncode:
-        return render_page(
-            "correction", "Correction failed.", result.stdout, status_code=500
-        )
-    return render_page("correction")
+
+
+def run_script(name, tab, script):
+    if not start_job(name, tab, script):
+        return busy_page(tab)
+    # Redirect, so that reloading the page does not start the script again
+    return RedirectResponse(f"/?tab={tab}", status_code=303)
+
+
+def data_files():
+    directories = [directory for directory, _ in PIPELINE_FILES]
+    directories += [VALIDATION_DATA_DIR, ANSWERS_DATA_DIR]
+    return [
+        path for directory in directories for path in result_files(directory)
+    ]
+
+
+def zip_response(paths, file_name):
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        for path in paths:
+            archive.write(path, path.relative_to(RAW_DATA_DIR.parent))
+    return Response(
+        buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -376,6 +462,8 @@ def show_page(tab="input", search=""):
 
 @app.post("/upload", response_class=HTMLResponse)
 def upload_documents(files: list[UploadFile] = File(...)):
+    if is_running():
+        return busy_page("input")
     names = []
     seen = set()
     for file in files:
@@ -409,53 +497,20 @@ def upload_documents(files: list[UploadFile] = File(...)):
 
 @app.post("/run-pipeline", response_class=HTMLResponse)
 def run_pipeline():
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(PROJECT_ROOT / "scripts" / "run_pipeline.py"),
-        ],
-        cwd=PROJECT_ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-    )
-    if result.returncode:
-        return render_page(
-            "input",
-            "Pipeline failed.",
-            result.stdout,
-            status_code=500,
-        )
-    return render_page("input")
+    return run_script("Pipeline", "input", "run_pipeline.py")
 
 
 @app.post("/validation", response_class=HTMLResponse)
 def run_validation():
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(PROJECT_ROOT / "scripts" / "run_validation_pipeline.py"),
-        ],
-        cwd=PROJECT_ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-    )
-    if result.returncode:
-        return render_page(
-            "validation",
-            "Validation failed.",
-            result.stdout,
-            status_code=500,
-        )
-    return render_page("validation")
+    return run_script("Validation", "validation", "run_validation_pipeline.py")
 
 
 @app.post("/clear", response_class=HTMLResponse)
 def clear_data():
+    if is_running():
+        return busy_page("input")
     clear_pipeline_data()
+    forget_job()
     if fuseki_is_on():
         clear_graphs()
     return render_page("input")
@@ -517,17 +572,15 @@ def export_validation():
         return render_page(
             "validation", "Run validation first.", status_code=404
         )
-    buffer = BytesIO()
-    with ZipFile(buffer, "w") as archive:
-        for path in paths:
-            archive.write(path, path.name)
-    return Response(
-        buffer.getvalue(),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": 'attachment; filename="validation.zip"'
-        },
-    )
+    return zip_response(paths, "validation.zip")
+
+
+@app.get("/export/data")
+def export_data():
+    paths = data_files()
+    if not paths:
+        return render_page("input", "No files.", status_code=404)
+    return zip_response(paths, "data.zip")
 
 
 @app.post("/correction", response_class=HTMLResponse)
@@ -540,10 +593,12 @@ def correction_action(
     new_iri: str = Form(""),
     search: str = Form(""),
 ):
+    if is_running():
+        return busy_page("correction")
     if action in ("apply", "clear"):
         if action == "clear":
             write_csv(CORRECTION_RULES_PATH, [], CORRECTION_COLUMNS)
-        return run_correction()
+        return run_script("Corrections", "correction", "run_apply_pipeline.py")
     if action not in ("add", "remove", "rename"):
         return render_page(
             "correction", "Invalid correction.", status_code=400
@@ -593,4 +648,4 @@ def correction_action(
             "correction", "Enter two different IRIs.", status_code=400
         )
     save_correction(action, values, graph)
-    return render_page("correction", search=search)
+    return render_page("correction", "Correction saved.", search=search)

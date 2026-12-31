@@ -45,7 +45,7 @@ def upload_graphs():
     # e.g. http://example.org/data-law/graph/candidates
     paths = [
         GRAPH_DATA_DIR / "candidates.ttl",
-        CORRECTED_DATA_DIR / "candidates.ttl",
+        CORRECTED_DATA_DIR / "corrected_candidates.ttl",
         ONTOLOGY_DATA_DIR / "ontology.ttl",
         ONTOLOGY_DATA_DIR / "ontology_inferred.ttl",
     ]

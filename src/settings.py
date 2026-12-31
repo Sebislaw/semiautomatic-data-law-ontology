@@ -20,6 +20,9 @@ CLEANING_RULES_PATH = PROJECT_ROOT / "configs" / "cleaning.toml"
 STRUCTURE_RULES_PATH = PROJECT_ROOT / "configs" / "structure.toml"
 CORRECTION_RULES_PATH = PROJECT_ROOT / "configs" / "correction.csv"
 
+# Static files of the web interface
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+
 # spaCy language model
 SPACY_MODEL = "en_core_web_sm"
 

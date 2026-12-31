@@ -1,0 +1,85 @@
+/* Layout only, colors and fonts are the browser defaults */
+
+/* Every tab is one centered column */
+body {
+    max-width: 70rem;
+    margin: 0 auto;
+    padding: 0 1rem 2rem;
+    overflow-wrap: break-word;
+}
+
+/* Links, buttons and fields wrap to the next line on narrow screens */
+nav,
+form,
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+nav a[aria-current="page"] {
+    font-weight: bold;
+}
+
+label {
+    display: flex;
+    flex: 1 1 15rem;
+    flex-direction: column;
+}
+
+/* A fieldset only disables its buttons, it has no look */
+fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+textarea {
+    flex: 1 1 100%;
+    resize: vertical;
+}
+
+/* A table wider than the page scrolls inside its box */
+.table {
+    margin-top: 1rem;
+    overflow-x: auto;
+}
+
+/* Many search results scroll, so the rest of the tab stays close */
+.matches .table {
+    max-height: 24rem;
+    overflow: auto;
+}
+
+/* Long IRIs break, so the Remove button stays visible */
+.matches td {
+    overflow-wrap: anywhere;
+}
+
+.matches button {
+    white-space: nowrap;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    border: 1px solid gray;
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+img {
+    max-width: 100%;
+}
+
+/* Long lines of an error message wrap */
+pre {
+    white-space: pre-wrap;
+}

@@ -22,7 +22,7 @@ def build_ontology():
         path.unlink()
 
     # The ontology keeps the prefixes of the candidate graph
-    candidates = Graph().parse(CORRECTED_DATA_DIR / "candidates.ttl")
+    candidates = Graph().parse(CORRECTED_DATA_DIR / "corrected_candidates.ttl")
     ontology = Graph()
     for prefix, namespace in candidates.namespaces():
         ontology.bind(prefix, namespace)
