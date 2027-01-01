@@ -192,4 +192,4 @@ data/validation/*
 !data/validation/.gitkeep
 tmp/*
 tools/*
-!tools/README.md
+!tools/.gitkeep
