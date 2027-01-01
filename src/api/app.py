@@ -24,7 +24,6 @@ from api.jobs import (
     start_job,
 )
 from correction.correct_graph import read_values
-
 from settings import (
     ANSWERS_DATA_DIR,
     CORRECTION_RULES_PATH,

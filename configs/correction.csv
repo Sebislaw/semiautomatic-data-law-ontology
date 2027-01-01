@@ -1,1 +1,2 @@
 action,subject,predicate,object
+remove,term:controller,skos:closeMatch,wordnet:accountant.n.01

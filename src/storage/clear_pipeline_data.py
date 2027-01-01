@@ -27,18 +27,14 @@ PIPELINE_FILES = [
 
 
 def clear_pipeline_data():
-    removed = 0
     for directory, suffix in PIPELINE_FILES:
         if not directory.exists():
             continue
         for path in directory.iterdir():
             if path.is_file() and path.suffix.casefold() == suffix:
                 path.unlink()
-                removed += 1
 
     # Validation and query answers were made from the removed data
     for directory in [VALIDATION_DATA_DIR, ANSWERS_DATA_DIR]:
         for path in result_files(directory):
             path.unlink()
-            removed += 1
-    return removed

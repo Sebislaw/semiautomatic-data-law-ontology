@@ -94,16 +94,3 @@ def start_fuseki():
         time.sleep(1)
     upload_graphs()
     return server
-
-
-def turn_fuseki_on():
-
-    server = start_fuseki()
-    print(f"Fuseki is on at {FUSEKI_URL}, Ctrl+C turns it off")
-
-    # Ctrl+C stops the server too
-    try:
-        server.wait()
-    except KeyboardInterrupt:
-        server.wait()
-    print("Fuseki is off")
