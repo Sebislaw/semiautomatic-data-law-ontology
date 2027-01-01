@@ -1,0 +1,13 @@
+# What kinds of a term are there?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX term: <http://example.org/data-law/term/>
+
+SELECT DISTINCT ?label
+FROM <http://example.org/data-law/ontology/ontology_inferred>
+WHERE {
+    VALUES ?term { term:authority }
+    ?narrower rdfs:subClassOf ?term ;
+        skos:prefLabel ?label .
+}
+ORDER BY ?label

@@ -1,0 +1,16 @@
+# How is a term defined and which units define it?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX term: <http://example.org/data-law/term/>
+
+SELECT ?term
+    (GROUP_CONCAT(DISTINCT ?text; separator=" | ") AS ?definitions)
+    (GROUP_CONCAT(DISTINCT ?unitLabel; separator="; ") AS ?units)
+FROM <http://example.org/data-law/ontology/ontology_inferred>
+WHERE {
+    VALUES ?term { term:personal_data }
+    ?term rdfs:isDefinedBy ?unit .
+    ?unit rdfs:label ?unitLabel .
+    OPTIONAL { ?term skos:definition ?text }
+}
+GROUP BY ?term
