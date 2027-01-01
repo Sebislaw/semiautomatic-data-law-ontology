@@ -1,0 +1,12 @@
+# Which terms are used in both acts?
+PREFIX act: <http://example.org/data-law/act/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT DISTINCT ?label
+FROM <http://example.org/data-law/ontology/ontology_inferred>
+WHERE {
+    ?term dcterms:source act:GDPR, act:AI_Act ;
+        skos:prefLabel ?label .
+}
+ORDER BY ?label

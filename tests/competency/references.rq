@@ -1,0 +1,13 @@
+# Which provisions do the references of a unit lead to?
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT DISTINCT ?targetLabel
+FROM <http://example.org/data-law/ontology/ontology_inferred>
+WHERE {
+    VALUES ?startLabel { "GDPR, article 4, point 21" }
+    ?start rdfs:label ?startLabel ;
+        dcterms:references/(^dcterms:isPartOf/dcterms:references)* ?target .
+    ?target rdfs:label ?targetLabel .
+}
+ORDER BY ?targetLabel
